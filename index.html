@@ -1,0 +1,2883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FMS Van Stock Prototype</title>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            dd: {
+              orange: '#FF671F',
+              orangeDark: '#E0520F',
+              magenta: '#DA1884',
+              magentaDark: '#B01269',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Hide scrollbars on horizontal pill bars while keeping scrollable */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* Clean Print / Save as PDF Pull Sheet */
+    #printSheetArea {
+      display: none;
+    }
+    @media print {
+      header, main, #logModalBackdrop, #specialReqModalBackdrop, #confirmModalBackdrop, #toastContainer {
+        display: none !important;
+      }
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+      #printSheetArea {
+        display: block !important;
+        width: 100%;
+        padding: 0;
+        margin: 0;
+      }
+      .print-page-break {
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans min-h-screen antialiased pb-24">
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[92%] max-w-md pointer-events-none"></div>
+
+  <!-- Top App Header -->
+  <header class="sticky top-0 z-30 bg-slate-900 text-white shadow-md">
+    <div class="max-w-4xl mx-auto px-3 sm:px-4 pt-3 pb-2.5 space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-dd-orange flex items-center justify-center font-extrabold text-sm shadow-sm shrink-0">
+            FMS
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-sm sm:text-base font-extrabold tracking-tight leading-tight truncate">FMS Van Stock</h1>
+            <p class="text-[11px] text-slate-400 leading-tight truncate">172 Parts &bull; 66 Locations</p>
+          </div>
+        </div>
+        <!-- Active Tech Picker (only used inside Tech View) -->
+        <div id="headerTechPickerWrap" class="shrink-0">
+          <select id="headerTechSelect" aria-label="Active Technician"
+            class="bg-slate-800 border border-slate-700 text-white text-xs font-bold rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-dd-orange max-w-[165px] sm:max-w-[220px] truncate">
+          </select>
+        </div>
+      </div>
+
+      <!-- Primary View Switcher (2-Role Structure) -->
+      <nav class="grid grid-cols-2 gap-1.5 bg-slate-800/80 p-1 rounded-xl" aria-label="Main Views">
+        <button data-view="tech" class="view-tab-btn px-2 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 min-h-[40px]">
+          <span>Tech View</span>
+          <span id="badgeTechAlert" class="hidden bg-dd-magenta text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full leading-none">0</span>
+        </button>
+        <button data-view="karen" class="view-tab-btn px-2 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 min-h-[40px]">
+          <span>Admin / Office</span>
+          <span id="badgeKarenAlert" class="hidden bg-dd-orange text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full leading-none">0</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-4xl mx-auto px-3 sm:px-4 pt-3 space-y-4">
+    <!-- Tech Alert / Borrow Notification Banners -->
+    <div id="techNotifBanners" class="space-y-2"></div>
+
+    <!-- VIEW: TECH VIEW -->
+    <section id="viewTech" class="space-y-3">
+      <!-- Tech Sub-Navigation -->
+      <div class="grid grid-cols-4 gap-1 bg-white p-1 rounded-xl border border-slate-200 shadow-sm">
+        <button data-subtab="parts" class="subtab-btn px-1.5 py-2.5 rounded-lg text-[11px] sm:text-xs font-bold transition text-center leading-tight">
+          Parts
+        </button>
+        <button data-subtab="checkin" class="subtab-btn px-1.5 py-2.5 rounded-lg text-[11px] sm:text-xs font-bold transition text-center leading-tight flex items-center justify-center gap-1">
+          <span>Check-In</span>
+          <span id="badgeCheckinCount" class="hidden bg-emerald-600 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full leading-none">0</span>
+        </button>
+        <button data-subtab="activity" class="subtab-btn px-1.5 py-2.5 rounded-lg text-[11px] sm:text-xs font-bold transition text-center leading-tight">
+          Activity
+        </button>
+        <button data-subtab="supply" class="subtab-btn px-1.5 py-2.5 rounded-lg text-[11px] sm:text-xs font-bold transition text-center leading-tight">
+          Supply
+        </button>
+      </div>
+
+      <!-- TECH SUB-TAB 1: PARTS CATALOG -->
+      <div id="subtabParts" class="space-y-3">
+        <!-- Search + Special Request Button -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm space-y-2.5">
+          <div class="flex flex-col sm:flex-row gap-2">
+            <div class="relative flex-1">
+              <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+              </svg>
+              <input id="partSearchInput" type="search" placeholder="Search part #, keyword (e.g. 03260.1026, Parker)..."
+                class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-dd-orange focus:bg-white" />
+            </div>
+            <button id="openSpecialReqBtn" type="button"
+              class="bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl transition shadow-sm flex items-center justify-center gap-1.5 shrink-0 min-h-[42px]">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              Special Request Part
+            </button>
+          </div>
+          <!-- Category Filter Pills -->
+          <div id="categoryFilterBar" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+          <!-- Count & Low-stock toggle -->
+          <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500 pt-0.5">
+            <span id="partsShownCount">Showing 172 parts</span>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+              <input id="lowStockOnlyToggle" type="checkbox" class="rounded accent-dd-orange w-4 h-4" />
+              <span>Flagged / Out of Stock only</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Parts List -->
+        <div id="partsListContainer" class="space-y-2"></div>
+      </div>
+
+      <!-- TECH SUB-TAB 2: CHECK-IN (Stage 2 of Replenishment) -->
+      <div id="subtabCheckin" class="hidden space-y-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm flex items-center justify-between gap-3">
+          <h2 class="text-base font-extrabold text-slate-900">Pending Check-In</h2>
+          <button id="openAddPartModalBtn" type="button"
+            class="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl transition shadow-sm flex items-center justify-center gap-1.5 shrink-0 min-h-[40px]">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            Add Part to Van
+          </button>
+        </div>
+        <div id="checkinListContainer" class="space-y-2"></div>
+      </div>
+
+      <!-- TECH SUB-TAB 3: ACTIVITY LOG -->
+      <div id="subtabActivity" class="hidden space-y-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm space-y-2.5">
+          <h2 class="text-base font-extrabold text-slate-900">Activity</h2>
+          <div class="relative">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+            </svg>
+            <input id="activitySearchInput" type="search" placeholder="Search part #, ticket #, store, or date (e.g. Dec 21)..."
+              class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-dd-orange focus:bg-white" />
+          </div>
+          <div id="activityShownCount" class="text-[11px] font-semibold text-slate-500"></div>
+        </div>
+        <div id="activityListContainer" class="space-y-2"></div>
+        <div id="activityPaginationBar" class="hidden flex items-center justify-between gap-2 bg-white rounded-xl border border-slate-200 px-3 py-2 shadow-xs">
+          <button type="button" id="activityPrevPageBtn" class="text-xs font-bold bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 px-3 py-1.5 rounded-lg transition">
+            &larr; Newer
+          </button>
+          <span id="activityPageLabel" class="text-[11px] font-bold text-slate-600">Page 1 of 1</span>
+          <button type="button" id="activityNextPageBtn" class="text-xs font-bold bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 px-3 py-1.5 rounded-lg transition">
+            Older &rarr;
+          </button>
+        </div>
+      </div>
+
+      <!-- TECH SUB-TAB 4: PERSONAL SUPPLY HOUSE LIST -->
+      <div id="subtabSupply" class="hidden space-y-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm space-y-2.5">
+          <h2 class="text-base font-extrabold text-slate-900">Supply House List</h2>
+          <form id="supplyAddForm" class="space-y-2.5">
+            <div class="grid grid-cols-4 gap-2">
+              <input id="supplyPartInput" type="text" required placeholder="Part # or name..."
+                class="col-span-3 px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-dd-orange focus:bg-white" />
+              <input id="supplyQtyInput" type="number" min="1" value="1" required aria-label="Quantity"
+                class="col-span-1 px-2 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-center focus:outline-none focus:ring-2 focus:ring-dd-orange focus:bg-white" />
+            </div>
+            <div class="flex gap-2">
+              <input id="supplyNoteInput" type="text" placeholder="Optional note (e.g. store or supplier)..."
+                class="flex-1 px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-dd-orange focus:bg-white" />
+              <button type="submit" class="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-4 py-2 rounded-xl transition shrink-0">
+                Add
+              </button>
+            </div>
+          </form>
+        </div>
+        <div id="supplyListContainer" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- VIEW: ADMIN / OFFICE -->
+    <section id="viewKaren" class="hidden space-y-3">
+      <!-- Office Sub-Navigation -->
+      <div class="grid grid-cols-4 gap-1 bg-white p-1 rounded-xl border border-slate-200 shadow-sm">
+        <button data-office-tab="weekly" class="office-tab-btn px-1.5 py-2.5 rounded-lg text-[11px] sm:text-xs font-bold transition text-center leading-tight flex items-center justify-center gap-1">
+          <span>Weekly</span>
+          <span id="badgeOfficeWeekly" class="hidden bg-dd-orange text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full leading-none">0</span>
+        </button>
+        <button data-office-tab="special" class="office-tab-btn px-1.5 py-2.5 rounded-lg text-[11px] sm:text-xs font-bold transition text-center leading-tight flex items-center justify-center gap-1">
+          <span>Special Req</span>
+          <span id="badgeOfficeSpecial" class="hidden bg-purple-700 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full leading-none">0</span>
+        </button>
+        <button data-office-tab="dispatch" class="office-tab-btn px-1.5 py-2.5 rounded-lg text-[11px] sm:text-xs font-bold transition text-center leading-tight">
+          Lookup
+        </button>
+        <button data-office-tab="manage" class="office-tab-btn px-1.5 py-2.5 rounded-lg text-[11px] sm:text-xs font-bold transition text-center leading-tight">
+          Manage
+        </button>
+      </div>
+
+      <!-- OFFICE TAB 1: WEEKLY PAR REPLENISHMENT -->
+      <div id="officeTabWeekly" class="space-y-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <h2 class="text-base font-extrabold text-slate-900">Weekly Replenishment</h2>
+            <div class="flex flex-wrap gap-1.5 shrink-0">
+              <button id="printWeeklyPullSheetBtn" type="button" class="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-3 py-2 rounded-xl transition shadow-sm">
+                Print Pull Sheet / PDF
+              </button>
+              <button id="copyWeeklySummaryBtn" type="button" class="bg-dd-orange hover:bg-dd-orangeDark text-white font-bold text-xs px-3 py-2 rounded-xl transition shadow-sm">
+                Copy Email Summary
+              </button>
+            </div>
+          </div>
+
+          <!-- Clickable Counter Quick-Jumps -->
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-karen-jump="flagged" class="karen-stat-btn bg-orange-50 border border-orange-200 rounded-xl p-2.5 text-center transition hover:bg-orange-100">
+              <div id="karenStatFlagged" class="text-xl font-extrabold text-orange-700 leading-none">0</div>
+              <div class="text-[11px] font-bold text-orange-800 mt-1">Flagged</div>
+            </button>
+            <button type="button" data-karen-jump="replenished" class="karen-stat-btn bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 text-center transition hover:bg-emerald-100">
+              <div id="karenStatReplenished" class="text-xl font-extrabold text-emerald-700 leading-none">0</div>
+              <div class="text-[11px] font-bold text-emerald-800 mt-1">Replenished</div>
+            </button>
+            <button type="button" data-karen-jump="out_of_stock" class="karen-stat-btn bg-slate-100 border border-slate-300 rounded-xl p-2.5 text-center transition hover:bg-slate-200">
+              <div id="karenStatOOS" class="text-xl font-extrabold text-slate-800 leading-none">0</div>
+              <div class="text-[11px] font-bold text-slate-700 mt-1">Out of Stock</div>
+            </button>
+          </div>
+
+          <!-- Tech Filter Bar -->
+          <div id="karenTechFilterBar" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <button id="karenShowAllStatusBtn" type="button" class="hidden text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg transition">
+              Show All Sections
+            </button>
+            <div id="karenBulkActions" class="hidden flex items-center gap-1.5 ml-auto">
+              <button id="bulkReplenishBtn" type="button" class="text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-lg transition">
+                All &rarr; Replenished
+              </button>
+              <button id="bulkOOSBtn" type="button" class="text-[11px] font-bold bg-slate-700 hover:bg-slate-800 text-white px-2.5 py-1.5 rounded-lg transition">
+                All &rarr; Out of Stock
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="karenSectionFlagged" class="space-y-2">
+          <div class="flex items-center justify-between px-1">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-orange-800">Flagged for Review (<span id="karenFlaggedHeaderCount">0</span>)</h3>
+          </div>
+          <div id="karenFlaggedList" class="space-y-3"></div>
+        </div>
+
+        <div id="karenSectionReplenished" class="space-y-2">
+          <div class="flex items-center justify-between px-1">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-800">Replenished &bull; Awaiting Check-In (<span id="karenReplenishedHeaderCount">0</span>)</h3>
+          </div>
+          <div id="karenReplenishedList" class="space-y-3"></div>
+        </div>
+
+        <div id="karenSectionOOS" class="space-y-2">
+          <div class="flex items-center justify-between px-1">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Out of Stock / Backordered (<span id="karenOOSHeaderCount">0</span>)</h3>
+          </div>
+          <div id="karenOOSList" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <!-- OFFICE TAB 2: DAILY SPECIAL REQUESTS -->
+      <div id="officeTabSpecial" class="hidden space-y-3">
+        <div class="bg-white rounded-2xl border border-purple-200 p-3.5 shadow-sm space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <h2 class="text-base font-extrabold text-purple-900">Daily Special Requests</h2>
+            <button id="printSpecialRequestsBtn" type="button" class="bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl transition shadow-sm shrink-0">
+              Print / Save as PDF
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div class="bg-purple-50 border border-purple-200 rounded-xl p-2.5 text-center">
+              <div id="specialStatFlagged" class="text-xl font-extrabold text-purple-800 leading-none">0</div>
+              <div class="text-[11px] font-bold text-purple-900 mt-1">Open</div>
+            </div>
+            <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 text-center">
+              <div id="specialStatReplenished" class="text-xl font-extrabold text-emerald-700 leading-none">0</div>
+              <div class="text-[11px] font-bold text-emerald-800 mt-1">Pulled</div>
+            </div>
+            <div class="bg-slate-100 border border-slate-300 rounded-xl p-2.5 text-center">
+              <div id="specialStatOOS" class="text-xl font-extrabold text-slate-800 leading-none">0</div>
+              <div class="text-[11px] font-bold text-slate-700 mt-1">Backordered</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-purple-900 px-1">Open Requests (<span id="specialFlaggedHeaderCount">0</span>)</h3>
+          <div id="specialFlaggedList" class="space-y-3"></div>
+        </div>
+
+        <div class="space-y-2">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-800 px-1">Pulled &bull; Awaiting Tech Receipt (<span id="specialReplenishedHeaderCount">0</span>)</h3>
+          <div id="specialReplenishedList" class="space-y-3"></div>
+        </div>
+
+        <div class="space-y-2">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-700 px-1">Backordered (<span id="specialOOSHeaderCount">0</span>)</h3>
+          <div id="specialOOSList" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <!-- OFFICE TAB 3: DISPATCH QUICK LOOKUP -->
+      <div id="officeTabDispatch" class="hidden space-y-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm space-y-2.5">
+          <h2 class="text-base font-extrabold text-slate-900">Inventory Lookup</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <select id="dispatchTechSelect" class="sm:col-span-1 px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-dd-orange"></select>
+            <input id="dispatchPartSearchInput" type="search" placeholder="Search part # or keyword (e.g. 03260.1026)..."
+              class="sm:col-span-2 px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-dd-orange focus:bg-white" />
+          </div>
+        </div>
+        <div id="dispatchResultsContainer" class="space-y-2"></div>
+      </div>
+
+      <!-- OFFICE TAB 4: MANAGE ROSTER, STORES & BACKUPS -->
+      <div id="officeTabManage" class="hidden space-y-3">
+        <!-- Manage Technicians -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-100">
+            <h2 class="text-base font-extrabold text-slate-900">Technicians</h2>
+          </div>
+          <form id="addTechForm" class="p-4 bg-slate-50 border-b border-slate-200 space-y-2.5">
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input id="newTechNameInput" type="text" required placeholder="e.g. John Doe (Van 2)"
+                class="flex-1 px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-dd-orange" />
+              <button type="submit" class="bg-dd-orange hover:bg-dd-orangeDark text-white font-bold text-xs px-4 py-2.5 rounded-xl transition shrink-0 min-h-[42px]">
+                + Add Tech
+              </button>
+            </div>
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+              <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+                <input id="newTechNeedsShopRep" type="checkbox" checked class="rounded accent-dd-orange w-4 h-4" />
+                Needs replenishment from shop
+              </label>
+              <select id="newTechDropoffSelect" class="flex-1 px-2.5 py-2 bg-white disabled:opacity-40 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-dd-orange"></select>
+            </div>
+          </form>
+          <div id="manageTechsList" class="divide-y divide-slate-100"></div>
+        </div>
+
+        <!-- Manage Stores -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-100">
+            <h2 class="text-base font-extrabold text-slate-900">Store Locations (<span id="manageStoreCount">66</span>)</h2>
+          </div>
+          <form id="addStoreForm" class="p-4 bg-slate-50 border-b border-slate-200 space-y-2.5">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input id="newStoreNameInput" type="text" required placeholder="Store name / town"
+                class="sm:col-span-2 px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-dd-orange" />
+              <input id="newStorePcInput" type="text" placeholder="PC # (optional)"
+                class="px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-dd-orange" />
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+                <input id="newStoreInternalInput" type="checkbox" class="rounded accent-dd-orange w-4 h-4" />
+                Internal / Other entry
+              </label>
+              <button type="submit" class="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-4 py-2 rounded-xl transition">
+                + Add Store
+              </button>
+            </div>
+          </form>
+          <div class="p-3 border-b border-slate-100">
+            <input id="manageStoreFilterInput" type="search" placeholder="Filter store list..."
+              class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-dd-orange focus:bg-white" />
+          </div>
+          <div id="manageStoresList" class="divide-y divide-slate-100 max-h-72 overflow-y-auto"></div>
+        </div>
+
+        <!-- Data & Backup -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-extrabold text-slate-900">Data &amp; Backup</h3>
+          <div class="flex gap-2">
+            <button id="exportCsvBtn" type="button" class="text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2 rounded-xl transition">
+              Export CSV
+            </button>
+            <button id="resetDataBtn" type="button" class="text-xs font-bold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-3.5 py-2 rounded-xl transition">
+              Reset Data
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Printable Pull Sheet Container (Only visible when printing / saving PDF) -->
+  <div id="printSheetArea"></div>
+
+  <!-- MODAL: LOG PART USED -->
+  <div id="logModalBackdrop" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl shadow-xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div id="logModalPN" class="font-mono text-base font-extrabold text-slate-900"></div>
+          <p id="logModalDesc" class="text-xs text-slate-500 truncate"></p>
+        </div>
+        <button id="closeLogModalBtn" type="button" aria-label="Close" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold shrink-0">
+          &times;
+        </button>
+      </div>
+      <form id="logPartForm" class="p-4 space-y-3 overflow-y-auto">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Pulled From Van</label>
+          <select id="logSourceTechSelect" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-dd-orange"></select>
+          <p id="logBorrowHint" class="hidden text-[11px] font-semibold text-dd-magenta mt-1">
+            Borrowing from another van &mdash; owner will receive an automatic alert.
+          </p>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Store Location</label>
+          <input id="logStoreSearchInput" type="search" placeholder="Filter by PC# or town..."
+            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-t-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-dd-orange" />
+          <select id="logStoreSelect" size="4" required
+            class="w-full px-2 py-1 bg-white border border-t-0 border-slate-300 rounded-b-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-dd-orange"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Qty Used</label>
+            <input id="logQtyInput" type="number" min="1" value="1" required
+              class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-center focus:outline-none focus:ring-2 focus:ring-dd-orange" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Ticket # (Optional)</label>
+            <input id="logTicketInput" type="text" placeholder="e.g. 12345"
+              class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-dd-orange" />
+          </div>
+        </div>
+        <p id="logPackNotice" class="hidden text-[11px] bg-amber-50 border border-amber-200 text-amber-800 rounded-xl px-3 py-2 font-semibold">
+          Pack of 3 item: Logging deducts 1 unit. Office is flagged for 1 pack when stock reaches 1 or 0. Check-in adds +3 units.
+        </p>
+        <div class="flex gap-2 pt-1">
+          <button type="button" id="cancelLogModalBtn" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm py-3 rounded-xl transition min-h-[44px]">
+            Cancel
+          </button>
+          <button type="submit" class="flex-1 bg-dd-orange hover:bg-dd-orangeDark text-white font-bold text-sm py-3 rounded-xl transition shadow-sm min-h-[44px]">
+            Log Usage
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: SPECIAL REQUEST PART -->
+  <div id="specialReqModalBackdrop" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl shadow-xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 bg-purple-50">
+        <h3 class="text-base font-extrabold text-purple-900">Special Request Part</h3>
+        <button id="closeSpecialReqBtn" type="button" aria-label="Close" class="w-8 h-8 rounded-full bg-white hover:bg-purple-100 flex items-center justify-center text-purple-800 font-bold shrink-0">
+          &times;
+        </button>
+      </div>
+      <form id="specialReqForm" class="p-4 space-y-3 overflow-y-auto">
+        <div class="grid grid-cols-3 gap-2">
+          <div class="col-span-2">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Part # (Optional)</label>
+            <input id="specPartNumInput" type="text" placeholder="e.g. XYZ-123"
+              class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-purple-600" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Qty</label>
+            <input id="specQtyInput" type="number" min="1" value="1" required
+              class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-center focus:outline-none focus:ring-2 focus:ring-purple-600" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Part Description</label>
+          <input id="specDescInput" type="text" required placeholder="Describe the part needed..."
+            class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-600" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Store (Optional)</label>
+            <select id="specStoreSelect" class="w-full px-2.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-purple-600"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Ticket # (Optional)</label>
+            <input id="specTicketInput" type="text" placeholder="e.g. 12345"
+              class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-purple-600" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Notes (Optional)</label>
+          <input id="specNoteInput" type="text" placeholder="Urgent, model/serial #, etc."
+            class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-600" />
+        </div>
+        <div class="flex gap-2 pt-1">
+          <button type="button" id="cancelSpecialReqBtn" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm py-3 rounded-xl transition min-h-[44px]">
+            Cancel
+          </button>
+          <button type="submit" class="flex-1 bg-purple-700 hover:bg-purple-800 text-white font-bold text-sm py-3 rounded-xl transition shadow-sm min-h-[44px]">
+            Send Request
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD PART TO VAN -->
+  <div id="addPartModalBackdrop" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl shadow-xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+        <h3 class="text-base font-extrabold text-slate-900">Add Part to Van</h3>
+        <button id="closeAddPartModalBtn" type="button" aria-label="Close" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold shrink-0">
+          &times;
+        </button>
+      </div>
+      <div class="px-4 pt-3">
+        <div class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
+          <button type="button" data-add-mode="existing" class="add-part-mode-btn px-2 py-2 rounded-lg text-xs font-bold transition bg-white text-slate-900 shadow-sm">
+            Existing Part
+          </button>
+          <button type="button" data-add-mode="new" class="add-part-mode-btn px-2 py-2 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900">
+            New Listing
+          </button>
+        </div>
+      </div>
+
+      <!-- Form A: Add Qty to Existing Part -->
+      <form id="addExistingPartForm" class="p-4 space-y-3 overflow-y-auto">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Search Existing Parts</label>
+          <input id="addExistingSearchInput" type="search" placeholder="Part # or keyword (e.g. 03260.1026, Parker)..."
+            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-t-xl text-sm focus:outline-none focus:ring-2 focus:ring-dd-orange" />
+          <select id="addExistingPartSelect" size="5" required
+            class="w-full px-2 py-1 bg-white border border-t-0 border-slate-300 rounded-b-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-dd-orange">
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Qty to Add to Van</label>
+          <input id="addExistingQtyInput" type="number" min="1" value="1" required
+            class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-center focus:outline-none focus:ring-2 focus:ring-dd-orange" />
+        </div>
+        <div class="flex gap-2 pt-1">
+          <button type="button" id="cancelAddPartBtn1" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm py-3 rounded-xl transition min-h-[44px]">
+            Cancel
+          </button>
+          <button type="submit" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm py-3 rounded-xl transition shadow-sm min-h-[44px]">
+            Add to Stock
+          </button>
+        </div>
+      </form>
+
+      <!-- Form B: Create New Custom Part Listing -->
+      <form id="addNewPartForm" class="hidden p-4 space-y-3 overflow-y-auto">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Part #</label>
+            <input id="newPartNumInput" type="text" required placeholder="e.g. MAN00001234"
+              class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-dd-orange" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Category</label>
+            <select id="newPartCatSelect" class="w-full px-2.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-dd-orange"></select>
+          </div>
+        </div>
+        <div id="newPartCustomCatWrap" class="hidden">
+          <label class="block text-xs font-bold text-slate-700 mb-1">New Category Name</label>
+          <input id="newPartCustomCatInput" type="text" placeholder="e.g. Ice Machine, Baxter Oven"
+            class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm uppercase focus:outline-none focus:ring-2 focus:ring-dd-orange" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Description</label>
+          <input id="newPartDescInput" type="text" required placeholder="e.g. Ice machine water inlet valve"
+            class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-dd-orange" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Par Level</label>
+            <input id="newPartParInput" type="number" min="1" value="1" required
+              class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-center focus:outline-none focus:ring-2 focus:ring-dd-orange" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Qty On Hand Now</label>
+            <input id="newPartQtyInput" type="number" min="0" value="1" required
+              class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-center focus:outline-none focus:ring-2 focus:ring-dd-orange" />
+          </div>
+        </div>
+        <div class="flex gap-2 pt-1">
+          <button type="button" id="cancelAddPartBtn2" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm py-3 rounded-xl transition min-h-[44px]">
+            Cancel
+          </button>
+          <button type="submit" class="flex-1 bg-dd-orange hover:bg-dd-orangeDark text-white font-bold text-sm py-3 rounded-xl transition shadow-sm min-h-[44px]">
+            Create &amp; Add
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CUSTOM CONFIRM -->
+  <div id="confirmModalBackdrop" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl shadow-xl p-5 space-y-3">
+      <h3 id="confirmModalTitle" class="text-base font-extrabold text-slate-900">Are you sure?</h3>
+      <p id="confirmModalMsg" class="text-xs text-slate-600 leading-relaxed"></p>
+      <div class="flex gap-2 pt-2">
+        <button id="confirmCancelBtn" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm py-2.5 rounded-xl transition">Cancel</button>
+        <button id="confirmOkBtn" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold text-sm py-2.5 rounded-xl transition">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. MASTER DATASETS (172 PAR PARTS & 66 STORE LOCATIONS)
+    // =========================================================================
+    const STORAGE_KEY = 'fms_van_stock_proto_v2';
+
+    const RAW_PARTS = [
+      // BUNN (38)
+      ['BUNN', 'BU42996.1000', 'Bunn 42996.1000 Control Board Assembly, Basic Fmd', 1, 'each', 1],
+      ['BUNN', 'BU38737.1000', 'Bunn 38737.1000 Circuit Board, Auxillary Control, FMD', 1, 'each', 1],
+      ['BUNN', 'BU29329.1000', 'Bunn High Limit', 1, 'each', 1],
+      ['BUNN', 'BU28865.0000', 'Bunn Nut', 1, 'each', 1],
+      ['BUNN', 'BU28867', 'Bunn Slinger', 1, 'each', 1],
+      ['BUNN', 'BU26247.0000', 'Bunn Pin', 2, 'each', 1],
+      ['BUNN', 'BU39332.1000', 'Bunn 39332.1000 Control Board, Retro, Fmd, Dbc, Rohs', 1, 'each', 1],
+      ['BUNN', 'BU37970.0000', 'Bunn 37970.0000 Grommet, Dispense Valve', 3, 'each', 1],
+      ['BUNN', 'BU24733.0010', 'Bunn O-Ring', 3, 'each', 1],
+      ['BUNN', 'BU25732.0000', 'Bunn 25732.0000 Steam Collector, Mixing Chamber, FMD/HC/IMIX', 1, 'each', 1],
+      ['BUNN', 'BU42942.1003', 'Bunn Seal, Shaft, Red, Pack of 3', 3, 'pack3', 3],
+      ['BUNN', 'BU03803.0000', 'Bunn Water Level Switch', 1, 'each', 1],
+      ['BUNN', 'BU28428.1000', 'Bunn Whipper Motor', 1, 'each', 1],
+      ['BUNN', 'BU29642.1001', 'Bunn 29642.1001 GearMotor Assembly, Auger, FMD2/3', 1, 'each', 1],
+      ['BUNN', 'BU39285.1001', 'Bunn 39285.1001 Valve Kit, Liquid Dispensing 120V', 3, 'each', 1],
+      ['BUNN', 'BU39316.1001', 'Bunn Valve Kit No Vent', 1, 'each', 1],
+      ['BUNN', 'BU28543.0003', 'Bunn Membrane Switch', 1, 'each', 1],
+      ['BUNN', 'BU05861.1002', 'Bunn 05861.1002 Burr Set Kit', 1, 'each', 1],
+      ['BUNN', 'BU35816.0000', 'Bunn Weldment Slide Gate', 1, 'each', 1],
+      ['BUNN', 'BU05995.0000', 'Bunn 05995.0000 Dechaffer Plate, Spring Steel, G9 Series', 2, 'each', 1],
+      ['BUNN', 'BU37037.1000', 'Bunn 37037.1000 Gearmotor Assembly, Auger', 1, 'each', 1],
+      ['BUNN', 'BU12305.1000', 'Bunn HVB Tank Heater', 1, 'each', 1],
+      ['BUNN', 'BU43028.1001', 'Bunn 43028.1001 Funnel Handle, Green', 1, 'each', 1],
+      ['BUNN', 'BU43028.1000', 'Bunn funnel handle TiTian black', 1, 'each', 1],
+      ['BUNN', 'BU35952.1006', 'Bunn 35952.1006 Solenoid Assembly, 120 Volt, Funnel', 1, 'each', 1],
+      ['BUNN', 'BU07412.1003', 'Bunn Probe Replacement', 1, 'each', 1],
+      ['BUNN', 'BU07412.1002', 'Bunn Probe Replacement', 1, 'each', 1],
+      ['BUNN', 'BU23717.0001', 'Bunn High Limit', 1, 'each', 1],
+      ['BUNN', 'BU29327.0000', 'Bunn Temp Probe Kit Short', 1, 'each', 1],
+      ['BUNN', 'BU39085.1001', 'Bunn Temp Probe Kit Long', 1, 'each', 1],
+      ['BUNN', 'BU42025.0000', 'Bunn Grommet temp Sensor', 1, 'each', 1],
+      ['BUNN', 'BU40670.1025', 'Bunn 40670.1025 KIT, SPRAYHEAD 17 HOLE W/ TWIST ADAPTER', 1, 'each', 1],
+      ['BUNN', 'BU29485.101', 'Bunn Heater Tank Kit', 1, 'each', 1],
+      ['BUNN', 'BU56771.0000', 'BUNN 56771.0000 Bunn Brew Valve, 120V', 2, 'each', 1],
+      ['BUNN', 'BU27370.0008', 'Bunn 27370.0008 Solenoid Valve, Bypass Plastic, 120V', 2, 'each', 1],
+      ['BUNN', 'BU43041.0000', 'Bunn valve kit universal', 1, 'each', 1],
+      ['BUNN', 'BU40281.1000', 'Bunn Fill Valve IC3', 1, 'each', 1],
+      ['BUNN', 'BU3260.1026', 'Bunn kit,faucet assy w/red handle', 2, 'each', 1],
+
+      // DRIVE-THRU WINDOW (2) - moved from CREAMER
+      ['DRIVE-THRU WINDOW', 'RDY85152600', 'Ready Access Motor', 1, 'each', 1],
+      ['DRIVE-THRU WINDOW', 'RDY20200142', 'Ready Acces Pulley', 1, 'each', 1],
+
+      // CREAMER (18)
+      ['CREAMER/SUGAR', 'SVK37210', 'Silver King cable/Harness, Cabinet to Door, SKBD3L', 2, 'each', 1],
+      ['CREAMER/SUGAR', 'SVK36956S', 'Silver King kit door gasket silver king', 1, 'each', 1],
+      ['CREAMER/SUGAR', 'SVK39543', 'Silver King SOLENOID ASSEMBLY WITH CONNECTOR, SKBD', 1, 'each', 1],
+      ['CREAMER/SUGAR', 'SVK37133S', 'Silver King plunger', 1, 'each', 1],
+      ['CREAMER/SUGAR', '47222-SK', 'SilverKing Load Cell', 1, 'each', 1],
+      ['CREAMER/SUGAR', 'SVK36954S', 'Silver KIng Gasket lid', 1, 'each', 1],
+      ['CREAMER/SUGAR', 'SRSTE-08-002-SP', 'SureShot Reed Switch', 3, 'each', 1],
+      ['CREAMER/SUGAR', 'SRSTA-13-013-1-SP', 'SureShot Solenoid', 2, 'each', 1],
+      ['CREAMER/SUGAR', 'SRSTA-13-012-1-SP', 'SureShot Dairy Plunger', 2, 'each', 1],
+      ['CREAMER/SUGAR', 'SRSTA-07-014-4-SP', 'SureShot Pinned Thermister', 1, 'each', 1],
+      ['CREAMER/SUGAR', 'SRSTA-10-032-1-SP', 'Sure-Shot Inner Box Thermistor Inner', 1, 'each', 1],
+      ['CREAMER/SUGAR', 'SRSTM-03-005-SP', 'Sure Shot-AC Dispensing M-03-005-SP Valve Door Insert', 1, 'each', 1],
+      ['CREAMER/SUGAR', 'TAFX57070', 'Taylor Male Fastener', 3, 'each', 1],
+      ['CREAMER/SUGAR', 'TAF056797', 'Taylor Retainer Ring', 3, 'each', 1],
+      ['CREAMER/SUGAR', 'TAF056480', 'Taylor Reed Switch', 3, 'each', 1],
+      ['CREAMER/SUGAR', 'X55879', 'Taylor Valve Door', 1, 'each', 1],
+      ['CREAMER/SUGAR', 'TAFX62038', 'Taylor Door Cable', 1, 'each', 1],
+      ['CREAMER/SUGAR', '56479', 'Taylor Female Fastener Dairy', 2, 'each', 1],
+
+      // CREAMER/SUGAR (8) -> merged into CREAMER/SUGAR
+      ['CREAMER/SUGAR', 'SRSTF-14-007-SP', 'SURE SHOT DOOR GASKET(big)', 1, 'each', 1],
+      ['CREAMER/SUGAR', 'SRSTA-99-090-SP', 'Sure- Shot Auger Assembly, AC2-GP', 1, 'each', 1],
+      ['CREAMER/SUGAR', 'SRSTA-99-067-1-SP', 'SureShot Liquid Valve', 3, 'each', 1],
+      ['CREAMER/SUGAR', 'SRSTA14-023-1-SP', 'SureShot Plunger', 1, 'each', 1],
+      ['CREAMER/SUGAR', 'SRSTE-15-013-SP', 'SureShot Sugar Panel', 1, 'each', 1],
+      ['CREAMER/SUGAR', 'SRSTA-10-024-SP', 'SureShot Door Cable', 1, 'each', 1],
+      ['CREAMER/SUGAR', 'SRSTE-21-001-1-SP', 'SureShot solenoid', 1, 'each', 1],
+      ['CREAMER/SUGAR', 'SRSTF14-012-SP', 'sure shot door gasket(small)', 1, 'each', 1],
+
+      // ISLAND OASIS (9)
+      ['ISLAND OASIS', 'TAF081886', 'Taylor 3/8 coupling barbed valve', 1, 'each', 1],
+      ['ISLAND OASIS', 'TAFX81576-SER', 'TAYLOR WING-PLASTIC ROTARY', 1, 'each', 1],
+      ['ISLAND OASIS', 'TAF081191', 'TAYLOR BULKHEAD FITTING', 1, 'each', 1],
+      ['ISLAND OASIS', 'TAF082097-5', 'Taylor barb fitting 1/4', 2, 'each', 1],
+      ['ISLAND OASIS', 'TAFX81887-SER', 'Taylor Keypad', 1, 'each', 1],
+      ['ISLAND OASIS', 'TAFX87067-SER', 'Taylor Manifold A.-water-molded-rinse 24 VOLT', 1, 'each', 1],
+      ['ISLAND OASIS', 'TAF081221', 'Taylor Rinse Actuator island oasis', 2, 'each', 1],
+      ['ISLAND OASIS', 'TAF069087', 'Taylor Blade Cartridge Kit, C029', 1, 'each', 1],
+      ['ISLAND OASIS', 'TAFX87068-12', 'Taylor Water manifold 120 VOLT', 1, 'each', 1],
+
+      // LATTE (29)
+      ['LATTE', 'SH3370065190', 'Schaerer Red o Rings', 10, 'each', 1],
+      ['LATTE', 'SH3370061346', 'Schaerer Green O Rings', 2, 'each', 1],
+      ['LATTE', 'SH3370062600', 'Schaerer Lower Piston', 2, 'each', 1],
+      ['LATTE', 'SH3370065308', 'Schaerer Plastic Elbow', 1, 'each', 1],
+      ['LATTE', 'SH3370065006', 'Schaerer Aotomat Motor 36V', 1, 'each', 1],
+      ['LATTE', 'SH3370065310', 'Schaerer Upper Piston', 2, 'each', 1],
+      ['LATTE', 'SH3370063099', 'Schaerer Check Ball', 10, 'each', 1],
+      ['LATTE', 'SH3370062431', 'Schaerer Grinder Motor', 2, 'each', 1],
+      ['LATTE', 'SH3370071853', 'Schaerer Water Inlet Steam Boiler Short', 2, 'each', 1],
+      ['LATTE', 'SH3370071681', 'SCHAERER steam probe with knuckle', 1, 'each', 1],
+      ['LATTE', 'SH3370064058', 'Schaerer Klixon', 4, 'each', 1],
+      ['LATTE', 'SH3370069975', 'Schaerer Left Side Grinder', 1, 'each', 1],
+      ['LATTE', 'SH3370069976', 'Schaerer Right Side Grinder', 1, 'each', 1],
+      ['LATTE', 'SH3370066246', 'Schaerer Flush Valve', 1, 'each', 1],
+      ['LATTE', 'SH3370065240', 'Schaerer Valve - Schaerer', 1, 'each', 1],
+      ['LATTE', 'SH3370063711', 'Schaerer Manometer - PRESSURE GAUGE', 1, 'each', 1],
+      ['LATTE', 'SH3370064001', 'Schaerer Parker Valve Repair', 1, 'each', 1],
+      ['LATTE', 'SH3370065311', 'Schaerer Funnel', 2, 'each', 1],
+      ['LATTE', 'SH3370064000', 'Schaerer Parker Valve', 2, 'each', 1],
+      ['LATTE', 'SH3370065198', 'Schaerer SPRING LEFT GROUND COFFEE', 1, 'each', 1],
+      ['LATTE', 'SH3370065197', 'Schaerer SPRING RIGHT GROUND COFFEE', 1, 'each', 1],
+      ['LATTE', 'SH3370062693', 'Schaerer Black O Ring', 1, 'each', 1],
+      ['LATTE', 'SH3370065192', 'Schaerer Red ORings', 1, 'each', 1],
+      ['LATTE', 'SH3370063318', 'Schaerer Temp Probe', 1, 'each', 1],
+      ['LATTE', 'SH3370067068', 'Schaerer Level Probe', 1, 'each', 1],
+      ['LATTE', 'SH3370069397', 'Schaerer Automat', 1, 'each', 1],
+      ['LATTE', 'SH3370069993', 'Schaerer Steam Tube', 1, 'each', 1],
+      ['LATTE', 'SH3370069991', 'Schaerer Elephant Foot', 1, 'each', 1],
+      ['LATTE', 'SH3370071719', 'Schaerer Square Funnel', 1, 'each', 1],
+
+      // TOASTER (36)
+      ['TOASTER', 'HT02.12.077.00', 'Hatco Gear Motor 240v', 1, 'each', 1],
+      ['TOASTER', 'HT02.09.254.00', 'Hatco Heating Element 208/1250w', 1, 'each', 1],
+      ['TOASTER', 'HT02.05.996.00', 'Hatco Upper Element', 1, 'each', 1],
+      ['TOASTER', 'HT02.09.256.00', 'Hatco Heating Element 240/1250', 1, 'each', 1],
+      ['TOASTER', 'HT02.05.998.00', 'HATCO LOWER ELEMENT', 1, 'each', 1],
+      ['TOASTER', 'HT05.03.036.00', 'Hatco Wire Belt', 1, 'each', 1],
+      ['TOASTER', 'HTR02.01.368.00', 'Hatco Product Sensor', 1, 'each', 1],
+      ['TOASTER', 'HT02.16.171.00', 'Hatco High Limit 300F', 1, 'each', 1],
+      ['TOASTER', 'HT02.12.076.00', 'Hatco Gear Motor 208v', 1, 'each', 1],
+      ['TOASTER', 'HTR02.13.349.00', 'Hatco Rheostat Assembly 208v', 1, 'each', 1],
+      ['TOASTER', 'HTR02.12.138.00', 'hatco filter', 1, 'each', 1],
+      ['TOASTER', 'HT05.03.072.00', 'Hatco Conveyor Chain', 1, 'each', 1],
+      ['TOASTER', 'HT02.12.121.00', 'Hatco Conveyor Motor', 1, 'each', 1],
+      ['TOASTER', 'HT02.05.997.00', 'HATCO UPPER ELEMENT 240V', 1, 'each', 1],
+      ['TOASTER', 'HTR02.01.355.00', 'Hatco Solid State Relay, 240V, 25A', 1, 'each', 1],
+      ['TOASTER', 'HT02.09.244.00', 'Hatco Heating Element 208v', 1, 'each', 1],
+      ['TOASTER', 'HT02.09.253.00', 'Hatco Heating Element 120v', 1, 'each', 1],
+      ['TOASTER', 'HT05.30.020.00', 'Hatco Knob', 1, 'each', 1],
+      ['TOASTER', 'HT02.16.120.00', 'Hatco High Limit 105F', 1, 'each', 1],
+      ['TOASTER', 'HTR02.16.117.00', 'Hatco High Limit Disk 300 F', 1, 'each', 1],
+      ['TOASTER', 'HT02.13.350.00', 'Hatco Rheostat Assembly 240v', 1, 'each', 1],
+      ['TOASTER', 'HT02.12.039.00', 'Hatco cooling fan Hacto', 1, 'each', 1],
+      ['TOASTER', 'VOLB200911', 'Holman control speed', 1, 'each', 1],
+      ['TOASTER', 'STA2R-200768', 'Holman Knob', 1, 'each', 1],
+      ['TOASTER', 'STAHC-120277', 'Holman Speed Control', 1, 'each', 1],
+      ['TOASTER', 'STA2R-200708', 'Holman Knob Cap', 1, 'each', 1],
+      ['TOASTER', 'STAHA-120352', 'Holman Speed Control Knob', 1, 'each', 1],
+      ['TOASTER', 'STA2U-200561', 'Holman Fan Motor', 1, 'each', 1],
+      ['TOASTER', 'STA2N-209114', 'Holman Element', 1, 'each', 1],
+      ['TOASTER', 'STRAPS-120319', 'Holman Switch Power Saver', 1, 'each', 1],
+      ['TOASTER', '2E-200566', 'Holman Reset Switch', 1, 'each', 1],
+      ['TOASTER', '2E-200574', 'Holman 2E-200574 Fan Switch/Disk, Ceramic', 1, 'each', 1],
+      ['TOASTER', '2E-200554', 'Holman Terminal Block 12POS', 1, 'each', 1],
+      ['TOASTER', 'STAHG-115389', 'Holman Terminal Block 11 POS SM', 1, 'each', 1],
+      ['TOASTER', '2U-Z11870', 'Holman Motor Gear 208/240', 1, 'each', 1],
+      ['TOASTER', 'VOLB403004', 'Belleco Upper Heating Element', 1, 'each', 1],
+
+      // TURBO CHEF (32)
+      ['TURBO CHEF', 'TBC100599', 'Turbo Chef 20 Amp Fuse', 5, 'each', 1],
+      ['TURBO CHEF', 'TBCNGC-3015', 'TURBO CHEF MAGNETRON', 2, 'each', 1],
+      ['TURBO CHEF', 'TBC102012', 'Turbo Chef Microswitch Tornado', 3, 'each', 1],
+      ['TURBO CHEF', 'TBCNGC-3062-1', 'Turbo Chef High Voltage Transformer', 2, 'each', 1],
+      ['TURBO CHEF', 'TBCNGC-3020', 'TurboChef Capacitor, 1.15uf, 50HZ, International', 2, 'each', 1],
+      ['TURBO CHEF', 'TBCNGC-3029', 'TURBOCHEF COVER SERVICE KIT', 2, 'each', 1],
+      ['TURBO CHEF', 'TNCNGC-1110-1', 'Turbo Chef keypad', 1, 'each', 1],
+      ['TURBO CHEF', 'TBC100481', 'TurboChef Diode, High Voltage', 2, 'each', 1],
+      ['TURBO CHEF', 'TBCNGC-3016', 'TURBO CHEF FRONT GUIDE', 1, 'each', 1],
+      ['TURBO CHEF', 'TBC101273', 'Turbo Chef K2 Relay 2 pole', 1, 'each', 1],
+      ['TURBO CHEF', '101272', 'Turbo Chef VOLTAGE RELAY', 1, 'each', 1],
+      ['TURBO CHEF', 'TBCNGC-1573', 'Turbo Chef right hinge', 1, 'each', 1],
+      ['TURBO CHEF', 'TBCNGC-15720', 'Turbo Chef left hinge', 1, 'each', 1],
+      ['TURBO CHEF', 'TBC102070', 'Turbo Chef Mag Thermostat', 1, 'each', 1],
+      ['TURBO CHEF', 'TBCI1-3220-1', 'Turbo Chef service kit left hinge for encore', 1, 'each', 1],
+      ['TURBO CHEF', 'TBCI1-3220-2', 'Turbo Chef service kit hinge encore right hinge', 1, 'each', 1],
+      ['TURBO CHEF', 'TBCNGC-3005', 'Turbo Chef Relay', 1, 'each', 1],
+      ['TURBO CHEF', 'TBC102075', 'Turbo Chef hHgh Limit Stat', 1, 'each', 1],
+      ['TURBO CHEF', 'TBCENC-3050', 'Turbo Chef Door Switch Assembly Encore', 1, 'each', 1],
+      ['TURBO CHEF', 'TBCNGC-3003', 'Turbo Chef heating element', 1, 'each', 1],
+      ['TURBO CHEF', 'TBC100592', 'TurboChef Fuse, 12 Amp, ATMR12', 3, 'each', 1],
+      ['TURBO CHEF', 'TBCNGC-1087', 'Turbo Chef Door Spring', 1, 'each', 1],
+      ['TURBO CHEF', 'TBCNGC-3061-1', 'TURBO CHEF FILAMENT TRANSFORMER', 1, 'each', 1],
+      ['TURBO CHEF', 'TBCNGC-1025', 'Turbo Chef Blower Motor F1', 1, 'each', 1],
+      ['TURBO CHEF', 'TBCNGC-3077', 'TURBOCHEF COOLING FAN', 1, 'each', 1],
+      ['TURBO CHEF', 'TBCCON-7013', 'TurboChef Motor Control Service Kit, BMSC, Single Axis', 1, 'each', 1],
+      ['TURBO CHEF', 'TBCNGC-3017', 'TURBO CHEF REAR WAVE GUIDE', 1, 'each', 1],
+      ['TURBO CHEF', '3023', 'Turbo Chef display with cables', 1, 'each', 1],
+      ['TURBO CHEF', 'TBC100232', 'Turbo Chef ENCORE/BULLET CAPACITOR', 1, 'each', 1],
+      ['TURBO CHEF', '700-1199', 'Turbo Chef Thermocouple', 1, 'each', 1],
+      ['TURBO CHEF', 'TBC100506', 'Turbo Chef Smart Card Reader', 1, 'each', 1],
+      ['TURBO CHEF', 'TBC100182', 'Turbo Chef Smart Card Cable', 1, 'each', 1],
+    ];
+
+    const PARTS = RAW_PARTS.map(([category, partNumber, description, par, unit, packSize]) => ({
+      category, partNumber, description, par, unit, packSize
+    }));
+    const PART_MAP = Object.fromEntries(PARTS.map(p => [p.partNumber, p]));
+    const CATEGORIES = ['ALL', ...Array.from(new Set(PARTS.map(p => p.category)))];
+
+    // 66 Locations from screenshots [name, pc, isInternal]
+    const RAW_STORES = [
+      ['18th Street', '338902', false],
+      ['26th Street', '362594', false],
+      ['56th Street', '349095', false],
+      ['5th Street', '352713', false],
+      ['67th Street', '357042', false],
+      ['81st Street', '346355', false],
+      ['Baltimore Avenue', '351860', false],
+      ['Berlin', '355321', false],
+      ['Bethany', '355320', false],
+      ['Cambridge', '303442', false],
+      ['Camden', '339437', false],
+      ['Canton', '342589', false],
+      ['Cape St. Claire', '347679', false],
+      ['Centerville', '356190', false],
+      ['Chestertown Downtown', '331698', false],
+      ['Chestertown Main', '359697', false],
+      ['Delmar', '331016', false],
+      ['Delmar', '365667', false],
+      ['Denton', '336112', false],
+      ['Dover RT 10', '364931', false],
+      ['Dover RT 13', '310349', false],
+      ['Dover RT 8', '355893', false],
+      ['Dover Walmart', '347648', false],
+      ['Dundalk', '362576', false],
+      ['Easton', '303446', false],
+      ['Easton RT 322', '353721', false],
+      ['Federalsburg', '366804', false],
+      ['Fenwick', '343921', false],
+      ['Fruitland', '342111', false],
+      ['Georgetown', '350465', false],
+      ['Harford Road', '357378', false],
+      ['Harrington', '335704', false],
+      ['Laurel', '330700', false],
+      ['Longneck', '346911', false],
+      ['Love Creek', '366017', false],
+      ['Mid Dover', '300820', false],
+      ['Milford', '356967', false],
+      ['Milford Walmart', '342113', false],
+      ['Millsboro', '344325', false],
+      ['Milton', '365967', false],
+      ['Mountain Road', '340523', false],
+      ['North Dover', '358354', false],
+      ['North SA', '351789', false],
+      ['OC Main', '304962', false],
+      ['Ocean Pines', '342993', false],
+      ['Ocean View', '366094', false],
+      ['Pecan Square', '350527', false],
+      ['Pocomoke', '344327', false],
+      ['Princess Anne', '357974', false],
+      ['Pulaski', '304078', false],
+      ['Rehoboth', '340943', false],
+      ['Rehoboth Beach', '342165', false],
+      ['Ritchie Hwy', '355436', false],
+      ['RT 54 Selbyville', '363292', false],
+      ['S. Smyrna', '343840', false],
+      ['Salisbury Main', '304229', false],
+      ['Seaford FP', '306816', false],
+      ['Smyrna', '337583', false],
+      ['Taylor Avenue', '348406', false],
+      ['Tilghman Rd', '351401', false],
+      ['Veterans Hwy', '340524', false],
+      ['West OC', '349808', false],
+      // Internal / Other (4)
+      ['Dundalk - Kitchen', '', true],
+      ['FMS - Kitchen', '350807', true],
+      ['FMS Management', '', true],
+      ['R&M', '', true],
+    ];
+
+    // =========================================================================
+    // 2. STATE & PERSISTENCE
+    // =========================================================================
+    let state = null;
+    let activeCategory = 'ALL';
+    let karenTechFilter = 'ALL';
+    let karenStatusFilter = 'ALL';
+    let activityPage = 1;
+    const ACTIVITY_PAGE_SIZE = 10;
+    let pendingLogPartNumber = null;
+    let confirmCallback = null;
+
+    function uid(prefix) {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function buildFullParInventory() {
+      const inv = {};
+      PARTS.forEach(p => { inv[p.partNumber] = p.par; });
+      return inv;
+    }
+
+    function createInitialState() {
+      const kevinId = 'tech_kevin_1';
+      return {
+        techs: [{ id: kevinId, name: 'Kevin Anderson (Van 1)', needsShopReplenishment: true, dropoffStoreId: '' }],
+        stores: RAW_STORES.map(([name, pc, isInternal], idx) => ({
+          id: `store_${idx}`,
+          name,
+          pc,
+          isInternal,
+        })),
+        inventory: {
+          [kevinId]: buildFullParInventory(),
+        },
+        usageLogs: [],
+        replenishments: [],
+        notifications: [],
+        supplyHouse: {
+          [kevinId]: [],
+        },
+        customParts: [],
+        activeView: 'tech',
+        activeTechId: kevinId,
+        techSubTab: 'parts',
+        officeSubTab: 'weekly',
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createInitialState();
+        const parsed = JSON.parse(raw);
+        if (!parsed.techs || !parsed.techs.length) return createInitialState();
+        if (!Array.isArray(parsed.customParts)) parsed.customParts = [];
+        parsed.techs.forEach(t => {
+          if (typeof t.needsShopReplenishment !== 'boolean') t.needsShopReplenishment = true;
+          if (typeof t.dropoffStoreId !== 'string') t.dropoffStoreId = '';
+          if (!parsed.inventory[t.id]) parsed.inventory[t.id] = buildFullParInventory();
+          if (!parsed.supplyHouse[t.id]) parsed.supplyHouse[t.id] = [];
+          PARTS.forEach(p => {
+            if (typeof parsed.inventory[t.id][p.partNumber] !== 'number') {
+              parsed.inventory[t.id][p.partNumber] = p.par;
+            }
+          });
+        });
+        if (!parsed.techs.some(t => t.id === parsed.activeTechId)) {
+          parsed.activeTechId = parsed.techs[0].id;
+        }
+        if (parsed.activeView === 'manage') {
+          parsed.activeView = 'karen';
+          parsed.officeSubTab = 'manage';
+        }
+        if (!parsed.officeSubTab) parsed.officeSubTab = 'weekly';
+        return parsed;
+      } catch (e) {
+        return createInitialState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('Could not save state:', e);
+      }
+    }
+
+    // =========================================================================
+    // 3. HELPERS
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getTechName(id) {
+      return state.techs.find(t => t.id === id)?.name || 'Unknown Tech';
+    }
+
+    function getAllPartsCatalog() {
+      const seen = new Set(PARTS.map(p => p.partNumber));
+      const extras = (state?.customParts || []).filter(cp => !seen.has(cp.partNumber));
+      return [...PARTS, ...extras];
+    }
+
+    function getTechParts(techId) {
+      const customForTech = (state?.customParts || []).filter(cp => cp.techId === techId);
+      return [...PARTS, ...customForTech];
+    }
+
+    function getPart(partNumber, techId = null) {
+      if (PART_MAP[partNumber]) return PART_MAP[partNumber];
+      if (techId) {
+        const match = (state?.customParts || []).find(cp => cp.partNumber === partNumber && cp.techId === techId);
+        if (match) return match;
+      }
+      return (state?.customParts || []).find(cp => cp.partNumber === partNumber) || null;
+    }
+
+    function getStoreById(id) {
+      return state.stores.find(s => s.id === id) || null;
+    }
+
+    function formatStoreLabel(s) {
+      if (!s) return 'Unknown Store';
+      return s.pc ? `${s.pc} - ${s.name}` : s.name;
+    }
+
+    function formatDateTime(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' +
+        d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    }
+
+    function isSameDay(ts) {
+      const a = new Date(ts);
+      const b = new Date();
+      return a.getFullYear() === b.getFullYear() &&
+        a.getMonth() === b.getMonth() &&
+        a.getDate() === b.getDate();
+    }
+
+    function stripPunct(str) {
+      return String(str || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    }
+
+    function stripLeadingZerosFromDigits(str) {
+      // Remove leading zeros inside letter+digits or plain digit chunks so 03260.1026 matches 3260.1026
+      return String(str || '')
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '')
+        .replace(/([A-Z]*)0+(\d)/g, '$1$2');
+    }
+
+    function matchesPartSearch(part, rawQuery) {
+      const q = String(rawQuery || '').trim().toLowerCase();
+      if (!q) return true;
+
+      const haystackText = `${part.partNumber} ${part.description} ${part.category}`.toLowerCase();
+      const pnClean = stripPunct(part.partNumber);
+      const pnNoZero = stripLeadingZerosFromDigits(part.partNumber);
+
+      // Direct full-query match ignoring punctuation / leading zeros
+      const qClean = stripPunct(q);
+      const qNoZero = stripLeadingZerosFromDigits(q);
+      if (qClean && (pnClean.includes(qClean) || pnNoZero.includes(qNoZero))) {
+        return true;
+      }
+
+      // Multi-word / partial match: every token must match somewhere
+      const tokens = q.split(/\s+/).filter(Boolean);
+      return tokens.every(tok => {
+        if (haystackText.includes(tok)) return true;
+        const tokClean = stripPunct(tok);
+        const tokNoZero = stripLeadingZerosFromDigits(tok);
+        if (tokClean && (pnClean.includes(tokClean) || pnNoZero.includes(tokNoZero))) return true;
+        return false;
+      });
+    }
+
+    function showToast(msg, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-red-700 text-white'
+        : type === 'info'
+          ? 'bg-slate-800 text-white'
+          : 'bg-emerald-700 text-white';
+      el.className = `${colors} px-4 py-2.5 rounded-xl shadow-lg text-xs font-bold text-center pointer-events-auto transition-all duration-200`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 220);
+      }, 2600);
+    }
+
+    function openConfirmModal(title, msg, onConfirm) {
+      document.getElementById('confirmModalTitle').textContent = title;
+      document.getElementById('confirmModalMsg').textContent = msg;
+      confirmCallback = onConfirm;
+      document.getElementById('confirmModalBackdrop').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirmModalBackdrop').classList.add('hidden');
+      confirmCallback = null;
+    }
+
+    function copyTextToClipboard(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        if (ok) showToast('Copied to clipboard!');
+        else showToast('Could not copy automatically.', 'error');
+      } catch (e) {
+        showToast('Clipboard copy failed.', 'error');
+      }
+    }
+
+    // Keep linked usage log entries synced with Karen's replenishment status so Undo/Return locks out properly
+    function syncUsageLogsFromReplenishment(rep) {
+      state.usageLogs.forEach(log => {
+        if (log.sourceTechId === rep.techId && log.partNumber === rep.partNumber && log.repId === rep.id) {
+          log.repStatus = rep.status;
+        }
+      });
+    }
+
+    // Recalculate or create replenishment flag for a tech + part
+    function upsertReplenishmentFlag(techId, partNumber, storeName, ticketNumber, logId) {
+      const part = getPart(partNumber, techId);
+      if (!part) return null;
+      const onHand = state.inventory[techId]?.[partNumber] ?? 0;
+
+      if (part.unit === 'pack3') {
+        // Pack of 3 rule: trigger 1 replenishment pack ONLY once stock reaches <= 1
+        if (onHand <= 1) {
+          let existing = state.replenishments.find(
+            r => !r.isSpecialRequest && r.techId === techId && r.partNumber === partNumber && r.status !== 'checked_in'
+          );
+          if (!existing) {
+            existing = {
+              id: uid('rep'),
+              techId,
+              partNumber,
+              qtyNeeded: 1,
+              isPack: true,
+              isSpecialRequest: false,
+              storeName,
+              ticketNumber: ticketNumber || '',
+              status: 'flagged',
+              triggeredAt: Date.now(),
+            };
+            state.replenishments.unshift(existing);
+          } else {
+            existing.storeName = storeName || existing.storeName;
+            if (ticketNumber) existing.ticketNumber = ticketNumber;
+          }
+          const log = state.usageLogs.find(l => l.id === logId);
+          if (log) {
+            log.repId = existing.id;
+            log.repStatus = existing.status;
+          }
+          return existing;
+        }
+        return null;
+      }
+
+      // Standard 'each' item: qtyNeeded equals deficit below par
+      const deficit = part.par - onHand;
+      if (deficit <= 0) return null;
+
+      let existing = state.replenishments.find(
+        r => !r.isSpecialRequest && r.techId === techId && r.partNumber === partNumber && r.status === 'flagged'
+      );
+      if (existing) {
+        existing.qtyNeeded = deficit;
+        existing.storeName = storeName || existing.storeName;
+        if (ticketNumber) existing.ticketNumber = ticketNumber;
+        existing.triggeredAt = Date.now();
+      } else {
+        // Check if another active (oos/replenished) item already accounts for part of the deficit
+        const inFlightQty = state.replenishments
+          .filter(r => !r.isSpecialRequest && r.techId === techId && r.partNumber === partNumber && (r.status === 'out_of_stock' || r.status === 'replenished'))
+          .reduce((sum, r) => sum + r.qtyNeeded, 0);
+        const newNeeded = deficit - inFlightQty;
+        if (newNeeded <= 0) return null;
+
+        existing = {
+          id: uid('rep'),
+          techId,
+          partNumber,
+          qtyNeeded: newNeeded,
+          isPack: false,
+          isSpecialRequest: false,
+          storeName,
+          ticketNumber: ticketNumber || '',
+          status: 'flagged',
+          triggeredAt: Date.now(),
+        };
+        state.replenishments.unshift(existing);
+      }
+
+      const log = state.usageLogs.find(l => l.id === logId);
+      if (log) {
+        log.repId = existing.id;
+        log.repStatus = existing.status;
+      }
+      return existing;
+    }
+
+    // =========================================================================
+    // 4. RENDERING
+    // =========================================================================
+    function renderAll() {
+      // Header tech selector
+      const sel = document.getElementById('headerTechSelect');
+      sel.innerHTML = state.techs.map(t =>
+        `<option value="${t.id}" ${t.id === state.activeTechId ? 'selected' : ''}>${escapeHtml(t.name)}</option>`
+      ).join('');
+      document.getElementById('headerTechPickerWrap').classList.toggle('hidden', state.activeView !== 'tech');
+
+      // Primary 2-role tabs
+      document.querySelectorAll('.view-tab-btn').forEach(btn => {
+        const active = btn.dataset.view === state.activeView;
+        btn.className = `view-tab-btn px-2 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 min-h-[40px] ${
+          active ? 'bg-dd-orange text-white shadow-sm' : 'text-slate-300 hover:bg-slate-700'
+        }`;
+      });
+
+      document.getElementById('viewTech').classList.toggle('hidden', state.activeView !== 'tech');
+      document.getElementById('viewKaren').classList.toggle('hidden', state.activeView !== 'karen');
+
+      // Badges
+      const unreadNotifs = state.notifications.filter(n => n.targetTechId === state.activeTechId && !n.read);
+      const readyCheckins = state.replenishments.filter(r => r.techId === state.activeTechId && r.status === 'replenished');
+      const techAlertTotal = unreadNotifs.length + readyCheckins.length;
+      const badgeTech = document.getElementById('badgeTechAlert');
+      badgeTech.textContent = techAlertTotal;
+      badgeTech.classList.toggle('hidden', techAlertTotal === 0);
+
+      const badgeCheckin = document.getElementById('badgeCheckinCount');
+      badgeCheckin.textContent = readyCheckins.length;
+      badgeCheckin.classList.toggle('hidden', readyCheckins.length === 0);
+
+      const weeklyFlaggedCount = state.replenishments.filter(r => {
+        if (r.isSpecialRequest || r.status !== 'flagged') return false;
+        const tech = state.techs.find(t => t.id === r.techId);
+        return !tech || tech.needsShopReplenishment !== false;
+      }).length;
+      const specialFlaggedCount = state.replenishments.filter(r => r.isSpecialRequest && r.status === 'flagged').length;
+      const officeTotalFlagged = weeklyFlaggedCount + specialFlaggedCount;
+
+      const badgeKaren = document.getElementById('badgeKarenAlert');
+      badgeKaren.textContent = officeTotalFlagged;
+      badgeKaren.classList.toggle('hidden', officeTotalFlagged === 0);
+
+      const badgeWeekly = document.getElementById('badgeOfficeWeekly');
+      badgeWeekly.textContent = weeklyFlaggedCount;
+      badgeWeekly.classList.toggle('hidden', weeklyFlaggedCount === 0);
+
+      const badgeSpecial = document.getElementById('badgeOfficeSpecial');
+      badgeSpecial.textContent = specialFlaggedCount;
+      badgeSpecial.classList.toggle('hidden', specialFlaggedCount === 0);
+
+      // Notification banners (for active tech)
+      const banners = document.getElementById('techNotifBanners');
+      if (state.activeView === 'tech' && unreadNotifs.length > 0) {
+        banners.innerHTML = unreadNotifs.map(n => `
+          <div class="bg-pink-50 border border-pink-200 text-pink-900 rounded-xl px-3.5 py-2.5 flex items-start justify-between gap-2 shadow-xs">
+            <div class="text-xs font-semibold leading-snug">${escapeHtml(n.message)}</div>
+            <button data-dismiss-notif="${n.id}" class="text-[11px] font-bold text-dd-magenta hover:underline shrink-0">Dismiss</button>
+          </div>
+        `).join('');
+      } else {
+        banners.innerHTML = '';
+      }
+
+      if (state.activeView === 'tech') renderTechView();
+      if (state.activeView === 'karen') renderOfficeView();
+    }
+
+    function renderTechView() {
+      document.querySelectorAll('.subtab-btn').forEach(btn => {
+        const active = btn.dataset.subtab === state.techSubTab;
+        btn.className = `subtab-btn px-1.5 py-2.5 rounded-lg text-[11px] sm:text-xs font-bold transition text-center leading-tight flex items-center justify-center gap-1 ${
+          active ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+        }`;
+      });
+
+      document.getElementById('subtabParts').classList.toggle('hidden', state.techSubTab !== 'parts');
+      document.getElementById('subtabCheckin').classList.toggle('hidden', state.techSubTab !== 'checkin');
+      document.getElementById('subtabActivity').classList.toggle('hidden', state.techSubTab !== 'activity');
+      document.getElementById('subtabSupply').classList.toggle('hidden', state.techSubTab !== 'supply');
+
+      if (state.techSubTab === 'parts') renderPartsList();
+      if (state.techSubTab === 'checkin') renderCheckinList();
+      if (state.techSubTab === 'activity') renderActivityList();
+      if (state.techSubTab === 'supply') renderSupplyList();
+    }
+
+    function renderPartsList() {
+      const techParts = getTechParts(state.activeTechId);
+      const techCats = ['ALL', ...Array.from(new Set(techParts.map(p => p.category)))];
+      // Category pills
+      const bar = document.getElementById('categoryFilterBar');
+      bar.innerHTML = techCats.map(cat => {
+        const active = activeCategory === cat;
+        const label = cat === 'ALL' ? 'All Categories' : cat;
+        return `<button type="button" data-cat="${escapeHtml(cat)}" class="shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border transition ${
+          active ? 'bg-dd-orange text-white border-dd-orange shadow-sm' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+        }">${escapeHtml(label)}</button>`;
+      }).join('');
+
+      const query = document.getElementById('partSearchInput').value;
+      const lowOnly = document.getElementById('lowStockOnlyToggle').checked;
+      const inv = state.inventory[state.activeTechId] || {};
+      const activeRepsByPart = {};
+      state.replenishments.forEach(r => {
+        if (!r.isSpecialRequest && r.techId === state.activeTechId && r.status !== 'checked_in') {
+          if (!activeRepsByPart[r.partNumber]) activeRepsByPart[r.partNumber] = [];
+          activeRepsByPart[r.partNumber].push(r);
+        }
+      });
+
+      const filtered = techParts.filter(p => {
+        if (activeCategory !== 'ALL' && p.category !== activeCategory) return false;
+        if (!matchesPartSearch(p, query)) return false;
+        const onHand = inv[p.partNumber] ?? p.par;
+        const hasPendingOffice = (activeRepsByPart[p.partNumber] || []).some(
+          r => r.status === 'flagged' || r.status === 'out_of_stock'
+        );
+        if (lowOnly && onHand > 0 && !hasPendingOffice) return false;
+        return true;
+      });
+
+      document.getElementById('partsShownCount').textContent = `Showing ${filtered.length} of ${techParts.length} parts`;
+      const container = document.getElementById('partsListContainer');
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center">
+            <p class="text-sm font-bold text-slate-600">No matching parts.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map(p => {
+        const qty = inv[p.partNumber] ?? 0;
+        const isOverPar = p.unit !== 'pack3' && qty > p.par;
+        const isOut = qty === 0;
+        const isLow = qty > 0 && (p.unit === 'pack3' ? qty <= 1 : qty < p.par);
+
+        let qtyBadgeClass = 'bg-emerald-100 text-emerald-800';
+        if (isOut) qtyBadgeClass = 'bg-red-100 text-red-700';
+        else if (isLow) qtyBadgeClass = 'bg-amber-100 text-amber-800';
+        else if (isOverPar) qtyBadgeClass = 'bg-purple-100 text-purple-800';
+
+        const activeOtherVans = state.techs.filter(
+          t => t.id !== state.activeTechId && (state.inventory[t.id]?.[p.partNumber] ?? 0) > 0
+        );
+        const partReps = activeRepsByPart[p.partNumber] || [];
+        const repBadgesHtml = [
+          partReps.some(r => r.status === 'flagged')
+            ? `<span class="text-[10px] font-bold bg-orange-100 text-orange-800 px-1.5 py-0.5 rounded">Flagged &bull; Awaiting Office</span>`
+            : '',
+          partReps.some(r => r.status === 'out_of_stock')
+            ? `<span class="text-[10px] font-bold bg-pink-100 text-pink-800 px-1.5 py-0.5 rounded">Backordered</span>`
+            : '',
+          partReps.some(r => r.status === 'replenished')
+            ? `<span class="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">Ready for Check-In</span>`
+            : '',
+        ].join('');
+
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs flex flex-col gap-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="font-mono text-sm font-extrabold text-slate-900">${escapeHtml(p.partNumber)}</span>
+                  <span class="text-[10px] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">${escapeHtml(p.category)}</span>
+                  ${p.isCustom ? `<span class="text-[10px] font-bold bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded">Custom</span>` : ''}
+                  ${p.unit === 'pack3' ? `<span class="text-[10px] font-bold bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">Pack of 3</span>` : ''}
+                  ${isOverPar ? `<span class="text-[10px] font-bold bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded">Over Par</span>` : ''}
+                  ${repBadgesHtml}
+                </div>
+                <p class="text-xs text-slate-600 mt-0.5 leading-snug">${escapeHtml(p.description)}</p>
+              </div>
+              <div class="shrink-0 text-right">
+                <span class="inline-block px-2.5 py-1 rounded-xl text-xs font-extrabold ${qtyBadgeClass}">${qty} / ${p.par}</span>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+              <div class="flex items-center gap-2 min-w-0">
+                <a href="https://www.partstown.com/parts?q=${encodeURIComponent(p.partNumber)}" target="_blank" rel="noopener noreferrer"
+                  class="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-1 rounded-lg transition">
+                  <span>Parts Town</span>
+                  <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                  </svg>
+                </a>
+                <div class="text-[11px] text-slate-500 truncate">
+                  ${activeOtherVans.length > 0
+                    ? `Other vans: ${activeOtherVans.map(v => `${escapeHtml(v.name.split(' (')[0])} (${state.inventory[v.id][p.partNumber]})`).join(', ')}`
+                    : `Van stock ready`}
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${isOverPar ? `<button data-reset-par="${escapeHtml(p.partNumber)}" class="text-[11px] font-bold bg-purple-100 hover:bg-purple-200 text-purple-800 px-2.5 py-1.5 rounded-lg transition">Reset to Par</button>` : ''}
+                ${activeOtherVans.length > 0 ? `<button data-borrow-part="${escapeHtml(p.partNumber)}" data-borrow-from="${activeOtherVans[0].id}" class="text-xs font-bold bg-pink-50 hover:bg-pink-100 text-dd-magenta border border-pink-200 px-3 py-2 rounded-xl transition min-h-[36px]">Borrow</button>` : ''}
+                <button data-log-part="${escapeHtml(p.partNumber)}" class="text-xs font-bold bg-dd-orange hover:bg-dd-orangeDark text-white px-3.5 py-2 rounded-xl transition shadow-sm min-h-[36px]">
+                  Log Used
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderCheckinList() {
+      const ready = state.replenishments.filter(r => r.techId === state.activeTechId && r.status === 'replenished');
+      const container = document.getElementById('checkinListContainer');
+
+      if (ready.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center">
+            <p class="text-sm font-bold text-slate-600">Nothing waiting to check in.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = ready.map(r => {
+        if (r.isSpecialRequest) {
+          return `
+            <div class="bg-white rounded-2xl border border-purple-200 p-3.5 shadow-xs flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-[10px] font-extrabold bg-purple-100 text-purple-800 px-2 py-0.5 rounded">SPECIAL REQUEST</span>
+                  <span class="font-mono text-sm font-extrabold text-slate-900">${escapeHtml(r.partNumber)}</span>
+                </div>
+                <p class="text-xs text-slate-700 font-medium mt-0.5">${escapeHtml(r.specialDesc || '')}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">Qty: ${r.qtyNeeded}${r.storeName ? ` &bull; ${escapeHtml(r.storeName)}` : ''}</p>
+              </div>
+              <button data-checkin-id="${r.id}" class="shrink-0 bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl transition min-h-[40px]">
+                Mark Received
+              </button>
+            </div>
+          `;
+        }
+        const p = getPart(r.partNumber, r.techId);
+        const addQty = r.isPack ? 3 : r.qtyNeeded;
+        return `
+          <div class="bg-white rounded-2xl border border-emerald-200 p-3.5 shadow-xs flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="font-mono text-sm font-extrabold text-slate-900">${escapeHtml(r.partNumber)}</div>
+              <p class="text-xs text-slate-600 mt-0.5">${escapeHtml(p?.description || '')}</p>
+              <p class="text-[11px] font-bold text-emerald-700 mt-1">
+                +${addQty} ${r.isPack ? 'units (1 pack of 3)' : 'unit(s)'} back to van stock
+              </p>
+            </div>
+            <button data-checkin-id="${r.id}" class="shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl transition min-h-[40px]">
+              Check In
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderActivityList() {
+      const allLogs = state.usageLogs.filter(l => l.loggedByTechId === state.activeTechId || l.sourceTechId === state.activeTechId);
+      const searchEl = document.getElementById('activitySearchInput');
+      const rawQuery = searchEl ? searchEl.value.trim().toLowerCase() : '';
+
+      const filtered = allLogs.filter(l => {
+        if (!rawQuery) return true;
+        const p = getPart(l.partNumber, l.sourceTechId);
+        const datePretty = formatDateTime(l.timestamp).toLowerCase();
+        const dateObj = new Date(l.timestamp);
+        const dateNumeric = `${dateObj.getMonth() + 1}/${dateObj.getDate()}/${dateObj.getFullYear()}`;
+        const haystack = [
+          l.partNumber,
+          p?.description || '',
+          l.ticketNumber || '',
+          l.storeName || '',
+          datePretty,
+          dateNumeric,
+        ].join(' ').toLowerCase();
+
+        // Check smart part-number matching (ignoring punctuation / leading zeros)
+        if (p && matchesPartSearch(p, rawQuery)) return true;
+
+        const tokens = rawQuery.split(/\s+/).filter(Boolean);
+        return tokens.every(tok => {
+          if (haystack.includes(tok)) return true;
+          const tokClean = stripPunct(tok);
+          const pnClean = stripPunct(l.partNumber);
+          return tokClean && pnClean.includes(tokClean);
+        });
+      });
+
+      const totalPages = Math.max(1, Math.ceil(filtered.length / ACTIVITY_PAGE_SIZE));
+      if (activityPage > totalPages) activityPage = totalPages;
+      if (activityPage < 1) activityPage = 1;
+
+      const startIdx = (activityPage - 1) * ACTIVITY_PAGE_SIZE;
+      const pageItems = filtered.slice(startIdx, startIdx + ACTIVITY_PAGE_SIZE);
+
+      const countEl = document.getElementById('activityShownCount');
+      if (countEl) {
+        countEl.textContent = filtered.length === 0
+          ? '0 matching entries'
+          : `Showing ${startIdx + 1}–${startIdx + pageItems.length} of ${filtered.length} entr${filtered.length === 1 ? 'y' : 'ies'}`;
+      }
+
+      const pagBar = document.getElementById('activityPaginationBar');
+      if (pagBar) {
+        pagBar.classList.toggle('hidden', filtered.length <= ACTIVITY_PAGE_SIZE);
+        document.getElementById('activityPageLabel').textContent = `Page ${activityPage} of ${totalPages}`;
+        document.getElementById('activityPrevPageBtn').disabled = activityPage <= 1;
+        document.getElementById('activityNextPageBtn').disabled = activityPage >= totalPages;
+      }
+
+      const container = document.getElementById('activityListContainer');
+
+      if (allLogs.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center">
+            <p class="text-sm font-bold text-slate-600">No activity logged.</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center">
+            <p class="text-sm font-bold text-slate-600">No matching activity.</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+            <p class="text-sm font-bold text-slate-700">No activity matches your search.</p>
+            <p class="text-xs text-slate-500 mt-1">Try searching a part number, ticket #, store, or date.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = pageItems.map(l => {
+        const p = getPart(l.partNumber, l.sourceTechId);
+        const isLocked = l.returned || l.repStatus === 'out_of_stock' || l.repStatus === 'replenished' || l.repStatus === 'checked_in';
+        let statusPill = '';
+        if (l.returned) statusPill = `<span class="text-[10px] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">Returned</span>`;
+        else if (l.repStatus === 'replenished') statusPill = `<span class="text-[10px] font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">In Replenishment &bull; Locked</span>`;
+        else if (l.repStatus === 'out_of_stock') statusPill = `<span class="text-[10px] font-bold bg-pink-100 text-pink-700 px-2 py-0.5 rounded-full">Backordered &bull; Locked</span>`;
+        else if (l.repStatus === 'checked_in') statusPill = `<span class="text-[10px] font-bold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full">Checked In &bull; Closed</span>`;
+
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs space-y-2 ${l.returned ? 'opacity-60' : ''}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="font-mono text-sm font-extrabold text-slate-900">${escapeHtml(l.partNumber)}</span>
+                  <span class="text-xs font-extrabold text-dd-orange">x${l.qty}</span>
+                  ${l.isBorrow ? `<span class="text-[10px] font-bold bg-pink-100 text-dd-magenta px-1.5 py-0.5 rounded">Borrowed from ${escapeHtml(getTechName(l.sourceTechId).split(' (')[0])}</span>` : ''}
+                </div>
+                <p class="text-xs text-slate-600 mt-0.5">${escapeHtml(p?.description || '')}</p>
+                <p class="text-[11px] text-slate-500 mt-1">
+                  ${escapeHtml(l.storeName)}${l.ticketNumber ? ` &bull; Ticket #${escapeHtml(l.ticketNumber)}` : ''} &bull; ${formatDateTime(l.timestamp)}
+                </p>
+              </div>
+              <div class="shrink-0">${statusPill}</div>
+            </div>
+            ${!isLocked ? `
+              <div class="flex items-center justify-end gap-2 pt-1.5 border-t border-slate-100">
+                <button data-return-log="${l.id}" class="text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-3 py-1.5 rounded-lg transition">Return to Stock</button>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderSupplyList() {
+      const list = state.supplyHouse[state.activeTechId] || [];
+      const container = document.getElementById('supplyListContainer');
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center">
+            <p class="text-sm font-bold text-slate-600">No items on your supply list.</p>
+          </div>
+        `;
+        return;
+      }
+      container.innerHTML = list.map(item => `
+        <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-xs flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-sm font-bold text-slate-900 truncate">${escapeHtml(item.partText)} <span class="text-dd-orange">x${item.qty}</span></div>
+            <div class="text-[11px] text-slate-500">${item.note ? escapeHtml(item.note) + ' &bull; ' : ''}${formatDateTime(item.timestamp)}</div>
+          </div>
+          <button data-del-supply="${item.id}" class="text-xs font-bold text-red-600 hover:bg-red-50 px-2.5 py-1.5 rounded-lg shrink-0">Remove</button>
+        </div>
+      `).join('');
+    }
+
+    function renderOfficeView() {
+      document.querySelectorAll('.office-tab-btn').forEach(btn => {
+        const active = btn.dataset.officeTab === state.officeSubTab;
+        btn.className = `office-tab-btn px-1.5 py-2.5 rounded-lg text-[11px] sm:text-xs font-bold transition text-center leading-tight flex items-center justify-center gap-1 ${
+          active ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+        }`;
+      });
+
+      document.getElementById('officeTabWeekly').classList.toggle('hidden', state.officeSubTab !== 'weekly');
+      document.getElementById('officeTabSpecial').classList.toggle('hidden', state.officeSubTab !== 'special');
+      document.getElementById('officeTabDispatch').classList.toggle('hidden', state.officeSubTab !== 'dispatch');
+      document.getElementById('officeTabManage').classList.toggle('hidden', state.officeSubTab !== 'manage');
+
+      if (state.officeSubTab === 'weekly') renderKarenView();
+      if (state.officeSubTab === 'special') renderSpecialRequestsView();
+      if (state.officeSubTab === 'dispatch') renderDispatchLookupView();
+      if (state.officeSubTab === 'manage') renderManageView();
+    }
+
+    function renderKarenCard(r, status) {
+      const p = r.isSpecialRequest ? null : getPart(r.partNumber, r.techId);
+      const desc = r.isSpecialRequest ? r.specialDesc : (p?.description || '');
+      const canSplit = !r.isPack && r.qtyNeeded > 1;
+      const qtyBadge = r.isPack ? '1 pack (3u)' : `Qty: ${r.qtyNeeded}`;
+
+      let controlsHtml = '';
+      if (status === 'flagged') {
+        controlsHtml = `
+          <div class="flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-slate-100">
+            ${canSplit ? `
+              <div class="inline-flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-1.5 py-0.5">
+                <span class="text-[10px] font-bold text-slate-500">Qty:</span>
+                <select data-split-qty="${r.id}" class="bg-transparent text-xs font-bold text-slate-800 focus:outline-none">
+                  ${Array.from({ length: r.qtyNeeded }, (_, i) => i + 1).map(n =>
+                    `<option value="${n}" ${n === r.qtyNeeded ? 'selected' : ''}>${n}</option>`
+                  ).join('')}
+                </select>
+              </div>
+            ` : ''}
+            <button data-karen-move="replenished" data-rep-id="${r.id}" class="text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-lg transition">
+              ${r.isSpecialRequest ? 'Pulled' : 'Replenished'}
+            </button>
+            <button data-karen-move="out_of_stock" data-rep-id="${r.id}" class="text-[11px] font-bold bg-slate-700 hover:bg-slate-800 text-white px-2.5 py-1.5 rounded-lg transition">
+              Out of Stock
+            </button>
+          </div>
+        `;
+      } else if (status === 'out_of_stock') {
+        controlsHtml = `
+          <div class="flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-slate-100">
+            ${canSplit ? `
+              <div class="inline-flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-1.5 py-0.5">
+                <span class="text-[10px] font-bold text-slate-500">Qty:</span>
+                <select data-split-qty="${r.id}" class="bg-transparent text-xs font-bold text-slate-800 focus:outline-none">
+                  ${Array.from({ length: r.qtyNeeded }, (_, i) => i + 1).map(n =>
+                    `<option value="${n}" ${n === r.qtyNeeded ? 'selected' : ''}>${n}</option>`
+                  ).join('')}
+                </select>
+              </div>
+            ` : ''}
+            <button data-karen-move="replenished" data-rep-id="${r.id}" class="text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-lg transition">
+              Move to ${r.isSpecialRequest ? 'Pulled' : 'Replenished'}
+            </button>
+            <button data-karen-move="flagged" data-rep-id="${r.id}" class="text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg transition">
+              Back to Flagged
+            </button>
+          </div>
+        `;
+      } else if (status === 'replenished') {
+        controlsHtml = `
+          <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+            <span class="text-[11px] font-semibold text-emerald-700">Waiting on tech check-in</span>
+            <button data-karen-move="flagged" data-rep-id="${r.id}" class="text-[11px] font-bold text-slate-500 hover:text-slate-800 px-2 py-1 rounded-lg">
+              Undo
+            </button>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs space-y-1.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-mono text-sm font-extrabold text-slate-900">${escapeHtml(r.partNumber)}</span>
+                <span class="text-[11px] font-extrabold bg-orange-100 text-orange-800 px-2 py-0.5 rounded-md">${qtyBadge}</span>
+                ${r.isSpecialRequest ? `<span class="text-[10px] font-extrabold bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded">SPECIAL</span>` : ''}
+              </div>
+              <p class="text-xs text-slate-600 mt-0.5">${escapeHtml(desc)}</p>
+              ${r.note ? `<p class="text-[11px] text-purple-700 font-medium mt-0.5">Note: ${escapeHtml(r.note)}</p>` : ''}
+              <p class="text-[11px] text-slate-500 mt-1">
+                ${r.storeName ? `Store: ${escapeHtml(r.storeName)}` : 'No store listed'}${r.ticketNumber ? ` &bull; Ticket #${escapeHtml(r.ticketNumber)}` : ''}
+              </p>
+            </div>
+          </div>
+          ${controlsHtml}
+        </div>
+      `;
+    }
+
+    function renderKarenView() {
+      const shopTechs = state.techs.filter(t => t.needsShopReplenishment !== false);
+      if (karenTechFilter !== 'ALL' && !shopTechs.some(t => t.id === karenTechFilter)) {
+        karenTechFilter = 'ALL';
+      }
+
+      const isWeeklyItem = r => {
+        if (r.isSpecialRequest) return false;
+        const tech = state.techs.find(t => t.id === r.techId);
+        return !tech || tech.needsShopReplenishment !== false;
+      };
+      const techMatches = r => karenTechFilter === 'ALL' || r.techId === karenTechFilter;
+
+      const allFlagged = state.replenishments.filter(r => isWeeklyItem(r) && r.status === 'flagged');
+      const allReplenished = state.replenishments.filter(r => isWeeklyItem(r) && r.status === 'replenished');
+      const allOOS = state.replenishments.filter(r => isWeeklyItem(r) && r.status === 'out_of_stock');
+
+      const flagged = allFlagged.filter(techMatches);
+      const replenished = allReplenished.filter(techMatches);
+      const oos = allOOS.filter(techMatches);
+
+      document.getElementById('karenStatFlagged').textContent = flagged.length;
+      document.getElementById('karenStatReplenished').textContent = replenished.length;
+      document.getElementById('karenStatOOS').textContent = oos.length;
+      document.getElementById('karenFlaggedHeaderCount').textContent = flagged.length;
+      document.getElementById('karenReplenishedHeaderCount').textContent = replenished.length;
+      document.getElementById('karenOOSHeaderCount').textContent = oos.length;
+
+      document.getElementById('karenBulkActions').classList.toggle('hidden', flagged.length === 0);
+      document.getElementById('karenShowAllStatusBtn').classList.toggle('hidden', karenStatusFilter === 'ALL');
+
+      // Highlight active stat card and toggle section visibility
+      document.querySelectorAll('.karen-stat-btn').forEach(btn => {
+        const active = karenStatusFilter === btn.dataset.karenJump;
+        btn.classList.toggle('ring-2', active);
+        btn.classList.toggle('ring-slate-900', active);
+      });
+      document.getElementById('karenSectionFlagged').classList.toggle('hidden', karenStatusFilter !== 'ALL' && karenStatusFilter !== 'flagged');
+      document.getElementById('karenSectionReplenished').classList.toggle('hidden', karenStatusFilter !== 'ALL' && karenStatusFilter !== 'replenished');
+      document.getElementById('karenSectionOOS').classList.toggle('hidden', karenStatusFilter !== 'ALL' && karenStatusFilter !== 'out_of_stock');
+
+      const techBar = document.getElementById('karenTechFilterBar');
+      const totalAllActive = allFlagged.length + allReplenished.length + allOOS.length;
+      const pills = [
+        { id: 'ALL', label: 'All Shop Techs', count: totalAllActive },
+        ...shopTechs.map(t => ({
+          id: t.id,
+          label: t.name.split(' (')[0],
+          count: state.replenishments.filter(r => isWeeklyItem(r) && r.techId === t.id && r.status !== 'checked_in').length,
+        })),
+      ];
+      techBar.innerHTML = pills.map(pill => {
+        const active = karenTechFilter === pill.id;
+        return `
+          <button type="button" data-karen-tech="${pill.id}" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+            active
+              ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+          }">${escapeHtml(pill.label)} <span class="${active ? 'text-dd-orange' : 'text-slate-400'}">${pill.count}</span></button>
+        `;
+      }).join('');
+
+      const renderGroupedSection = (items, status, emptyText) => {
+        if (items.length === 0) {
+          return `<div class="bg-white rounded-2xl border border-dashed border-slate-300 p-5 text-center text-xs font-semibold text-slate-400">${emptyText}</div>`;
+        }
+        const byTech = {};
+        items.forEach(r => {
+          if (!byTech[r.techId]) byTech[r.techId] = [];
+          byTech[r.techId].push(r);
+        });
+        return Object.entries(byTech).map(([tid, list]) => {
+          const tech = state.techs.find(t => t.id === tid);
+          const dropStore = tech?.dropoffStoreId ? getStoreById(tech.dropoffStoreId) : null;
+          const dropLabel = dropStore ? ` &bull; Drop-off: ${escapeHtml(formatStoreLabel(dropStore))}` : '';
+          return `
+            <div class="space-y-2">
+              <div class="flex items-center justify-between px-2 py-1.5 bg-slate-200/70 rounded-lg gap-2">
+                <span class="text-xs font-extrabold text-slate-800 truncate">${escapeHtml(getTechName(tid))}<span class="font-semibold text-slate-500">${dropLabel}</span></span>
+                <span class="text-[11px] font-bold text-slate-600 shrink-0">${list.length} item${list.length === 1 ? '' : 's'}</span>
+              </div>
+              <div class="space-y-2">${list.map(r => renderKarenCard(r, status)).join('')}</div>
+            </div>
+          `;
+        }).join('');
+      };
+
+      document.getElementById('karenFlaggedList').innerHTML = renderGroupedSection(
+        flagged,
+        'flagged',
+        'No flagged items.'
+      );
+      document.getElementById('karenReplenishedList').innerHTML = renderGroupedSection(
+        replenished,
+        'replenished',
+        'No items awaiting check-in.'
+      );
+      document.getElementById('karenOOSList').innerHTML = renderGroupedSection(
+        oos,
+        'out_of_stock',
+        'No backordered items.'
+      );
+    }
+
+    function renderSpecialRequestsView() {
+      const flagged = state.replenishments.filter(r => r.isSpecialRequest && r.status === 'flagged');
+      const replenished = state.replenishments.filter(r => r.isSpecialRequest && r.status === 'replenished');
+      const oos = state.replenishments.filter(r => r.isSpecialRequest && r.status === 'out_of_stock');
+
+      document.getElementById('specialStatFlagged').textContent = flagged.length;
+      document.getElementById('specialStatReplenished').textContent = replenished.length;
+      document.getElementById('specialStatOOS').textContent = oos.length;
+      document.getElementById('specialFlaggedHeaderCount').textContent = flagged.length;
+      document.getElementById('specialReplenishedHeaderCount').textContent = replenished.length;
+      document.getElementById('specialOOSHeaderCount').textContent = oos.length;
+
+      const renderList = (items, status, emptyText) => {
+        if (items.length === 0) {
+          return `<div class="bg-white rounded-2xl border border-dashed border-slate-300 p-5 text-center text-xs font-semibold text-slate-400">${emptyText}</div>`;
+        }
+        return items.map(r => `
+          <div class="space-y-1">
+            <div class="px-2 text-[11px] font-extrabold text-purple-800">${escapeHtml(getTechName(r.techId))} &bull; ${formatDateTime(r.triggeredAt)}</div>
+            ${renderKarenCard(r, status)}
+          </div>
+        `).join('');
+      };
+
+      document.getElementById('specialFlaggedList').innerHTML = renderList(
+        flagged,
+        'flagged',
+        'No open special requests.'
+      );
+      document.getElementById('specialReplenishedList').innerHTML = renderList(
+        replenished,
+        'replenished',
+        'No pulled special requests.'
+      );
+      document.getElementById('specialOOSList').innerHTML = renderList(
+        oos,
+        'out_of_stock',
+        'No backordered special requests.'
+      );
+    }
+
+    function renderDispatchLookupView() {
+      const sel = document.getElementById('dispatchTechSelect');
+      const prev = sel.value || 'ALL';
+      sel.innerHTML = `<option value="ALL">All Vans</option>` + state.techs
+        .map(t => `<option value="${t.id}" ${t.id === prev ? 'selected' : ''}>${escapeHtml(t.name)}</option>`)
+        .join('');
+
+      const query = document.getElementById('dispatchPartSearchInput').value.trim();
+      const container = document.getElementById('dispatchResultsContainer');
+
+      if (!query) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center">
+            <p class="text-sm font-bold text-slate-600">Search a part number or keyword.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const matches = getAllPartsCatalog().filter(p => matchesPartSearch(p, query)).slice(0, 20);
+      if (matches.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+            <p class="text-sm font-bold text-slate-700">No matching parts found</p>
+          </div>
+        `;
+        return;
+      }
+
+      const selectedTid = sel.value || 'ALL';
+      const targetTechs = selectedTid === 'ALL' ? state.techs : state.techs.filter(t => t.id === selectedTid);
+
+      container.innerHTML = matches.map(p => {
+        const vanRows = targetTechs.map(t => {
+          const qty = state.inventory[t.id]?.[p.partNumber] ?? 0;
+          const activeRep = state.replenishments.find(
+            r => !r.isSpecialRequest && r.techId === t.id && r.partNumber === p.partNumber && r.status !== 'checked_in'
+          );
+          let flagHtml = '';
+          if (activeRep) {
+            if (activeRep.status === 'flagged') flagHtml = `<span class="text-[10px] font-bold bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded">Flagged</span>`;
+            else if (activeRep.status === 'replenished') flagHtml = `<span class="text-[10px] font-bold bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded">Awaiting Check-In</span>`;
+            else if (activeRep.status === 'out_of_stock') flagHtml = `<span class="text-[10px] font-bold bg-pink-100 text-pink-700 px-1.5 py-0.5 rounded">Backordered</span>`;
+          }
+          return `
+            <div class="flex items-center justify-between text-xs py-1.5 border-t border-slate-100">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="font-semibold text-slate-800 truncate">${escapeHtml(t.name)}</span>
+                ${flagHtml}
+              </div>
+              <span class="font-extrabold shrink-0 ${qty === 0 ? 'text-red-600' : 'text-emerald-700'}">${qty} / ${p.par} in stock</span>
+            </div>
+          `;
+        }).join('');
+
+        let fallbackHtml = '';
+        if (selectedTid !== 'ALL') {
+          const selQty = state.inventory[selectedTid]?.[p.partNumber] ?? 0;
+          if (selQty === 0) {
+            const others = state.techs
+              .filter(t => t.id !== selectedTid && (state.inventory[t.id]?.[p.partNumber] ?? 0) > 0)
+              .map(t => `${escapeHtml(t.name)}: <strong>${state.inventory[t.id][p.partNumber]}</strong>`);
+            fallbackHtml = others.length > 0
+              ? `<div class="mt-2 text-[11px] bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-2.5 py-1.5">Available elsewhere &rarr; ${others.join(' &bull; ')}</div>`
+              : `<div class="mt-2 text-[11px] bg-red-50 border border-red-200 text-red-700 rounded-lg px-2.5 py-1.5">Out of stock across all vans.</div>`;
+          }
+        }
+
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-mono text-sm font-extrabold text-slate-900">${escapeHtml(p.partNumber)}</span>
+              <span class="text-[10px] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">${escapeHtml(p.category)}</span>
+            </div>
+            <p class="text-xs text-slate-600 mt-0.5 mb-2">${escapeHtml(p.description)}</p>
+            <div>${vanRows}</div>
+            ${fallbackHtml}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderManageView() {
+      const storeOptionsHtml = state.stores
+        .slice()
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(s => `<option value="${s.id}">${escapeHtml(formatStoreLabel(s))}</option>`)
+        .join('');
+      const newTechDrop = document.getElementById('newTechDropoffSelect');
+      if (newTechDrop) {
+        const prevDrop = newTechDrop.value;
+        newTechDrop.innerHTML = `<option value="">Drop-off store...</option>` + storeOptionsHtml;
+        newTechDrop.value = prevDrop;
+      }
+
+      document.getElementById('manageTechsList').innerHTML = state.techs.map(t => {
+        const needsShop = t.needsShopReplenishment !== false;
+        const dropStore = t.dropoffStoreId ? getStoreById(t.dropoffStoreId) : null;
+        return `
+          <div class="p-3.5 bg-white space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-sm font-bold text-slate-900 truncate">${escapeHtml(t.name)}</div>
+                <div class="text-[11px] text-slate-500">
+                  172 par parts &bull; ${needsShop
+                    ? `<span class="text-emerald-700 font-semibold">Shop replenished${dropStore ? ` &rarr; ${escapeHtml(formatStoreLabel(dropStore))}` : ''}</span>`
+                    : `<span class="text-slate-600 font-semibold">Self-replenished</span>`
+                  }
+                </div>
+              </div>
+              ${state.techs.length > 1
+                ? `<button data-del-tech="${t.id}" class="text-xs font-bold text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-lg shrink-0">Remove</button>`
+                : `<span class="text-[11px] font-semibold text-slate-400 shrink-0">Primary</span>`
+              }
+            </div>
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 pt-1.5 border-t border-slate-100">
+              <label class="inline-flex items-center gap-2 text-[11px] font-bold text-slate-700 cursor-pointer select-none">
+                <input type="checkbox" data-toggle-tech-shop="${t.id}" ${needsShop ? 'checked' : ''} class="rounded accent-dd-orange w-4 h-4" />
+                Needs replenishment from shop
+              </label>
+              <select data-tech-dropoff="${t.id}" ${!needsShop ? 'disabled' : ''}
+                class="flex-1 px-2.5 py-1.5 bg-slate-50 disabled:opacity-40 border border-slate-200 rounded-lg text-[11px] font-semibold focus:outline-none focus:ring-1 focus:ring-dd-orange">
+                <option value="">No drop-off store set</option>
+                ${state.stores.slice().sort((a, b) => a.name.localeCompare(b.name)).map(s =>
+                  `<option value="${s.id}" ${s.id === t.dropoffStoreId ? 'selected' : ''}>${escapeHtml(formatStoreLabel(s))}</option>`
+                ).join('')}
+              </select>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('manageStoreCount').textContent = state.stores.length;
+      const filter = document.getElementById('manageStoreFilterInput').value.trim().toLowerCase();
+      const sortedStores = state.stores.slice().sort((a, b) => {
+        if (a.isInternal !== b.isInternal) return a.isInternal ? 1 : -1;
+        return a.name.localeCompare(b.name);
+      }).filter(s => !filter || formatStoreLabel(s).toLowerCase().includes(filter));
+
+      document.getElementById('manageStoresList').innerHTML = sortedStores.map(s => `
+        <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+          <div class="min-w-0 truncate">
+            <span class="font-semibold text-slate-800">${escapeHtml(formatStoreLabel(s))}</span>
+            ${s.isInternal ? `<span class="ml-1.5 text-[10px] font-bold bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">Internal</span>` : ''}
+          </div>
+          <button data-del-store="${s.id}" class="text-[11px] font-bold text-red-600 hover:bg-red-50 px-2 py-1 rounded shrink-0">Remove</button>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 5. SUMMARIES, PRINT / PDF & CSV EXPORT
+    // =========================================================================
+    function generateWeeklySummaryText() {
+      const isWeekly = r => {
+        if (r.isSpecialRequest) return false;
+        const tech = state.techs.find(t => t.id === r.techId);
+        return !tech || tech.needsShopReplenishment !== false;
+      };
+      const flagged = state.replenishments.filter(r => isWeekly(r) && r.status === 'flagged');
+      const oos = state.replenishments.filter(r => isWeekly(r) && r.status === 'out_of_stock');
+      const dateStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+      if (flagged.length === 0 && oos.length === 0) {
+        return `FMS Van Stock — Weekly Replenishment (${dateStr})\n\nNo flagged or backordered items this week.`;
+      }
+
+      const lines = [
+        `FMS Van Stock — Weekly Replenishment`,
+        `Date: ${dateStr}`,
+        `========================================`,
+        '',
+      ];
+
+      const byVan = {};
+      flagged.forEach(r => {
+        if (!byVan[r.techId]) byVan[r.techId] = [];
+        byVan[r.techId].push(r);
+      });
+
+      if (flagged.length > 0) {
+        lines.push(`PARTS BY VAN`, `----------------------------------------`);
+        Object.entries(byVan).forEach(([techId, items]) => {
+          const tech = state.techs.find(t => t.id === techId);
+          const dropStore = tech?.dropoffStoreId ? getStoreById(tech.dropoffStoreId) : null;
+          const dropTxt = dropStore ? `  (Drop-off: ${formatStoreLabel(dropStore)})` : '';
+          lines.push('');
+          lines.push(`${getTechName(techId)}${dropTxt}`);
+          items.forEach(r => {
+            const p = PART_MAP[r.partNumber];
+            const desc = p?.description || '';
+            const qtyTxt = r.isPack ? '1 pack (3 units)' : `Qty: ${r.qtyNeeded}`;
+            lines.push(`  • ${r.partNumber}  |  ${qtyTxt}`);
+            if (desc) lines.push(`    ${desc}`);
+          });
+        });
+        lines.push('');
+      }
+
+      const totals = {};
+      flagged.forEach(r => {
+        if (!totals[r.partNumber]) totals[r.partNumber] = { qty: 0, isPack: r.isPack };
+        totals[r.partNumber].qty += r.isPack ? 1 : r.qtyNeeded;
+      });
+      if (Object.keys(totals).length > 0) {
+        lines.push(`CONSOLIDATED ORDER TOTALS`, `----------------------------------------`);
+        Object.entries(totals).forEach(([pn, info]) => {
+          const p = PART_MAP[pn];
+          const unitTxt = info.isPack ? 'pack(s)' : 'ea';
+          lines.push(`  • ${pn}  —  ${info.qty} ${unitTxt}`);
+          if (p?.description) lines.push(`    ${p.description}`);
+        });
+        lines.push('');
+      }
+
+      if (oos.length > 0) {
+        lines.push(`OUT OF STOCK / BACKORDERED`, `----------------------------------------`);
+        oos.forEach(r => {
+          const p = PART_MAP[r.partNumber];
+          const qtyTxt = r.isPack ? '1 pack' : `${r.qtyNeeded} ea`;
+          lines.push(`  • ${r.partNumber}  —  ${getTechName(r.techId)} (${qtyTxt})`);
+          if (p?.description) lines.push(`    ${p.description}`);
+        });
+        lines.push('');
+      }
+
+      return lines.join('\n').trim();
+    }
+
+    function openPrintWeeklyPullSheet() {
+      const isWeekly = r => {
+        if (r.isSpecialRequest || r.status !== 'flagged') return false;
+        const tech = state.techs.find(t => t.id === r.techId);
+        return !tech || tech.needsShopReplenishment !== false;
+      };
+      const items = state.replenishments.filter(r => isWeekly(r) && (karenTechFilter === 'ALL' || r.techId === karenTechFilter));
+      const dateStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      const area = document.getElementById('printSheetArea');
+
+      if (items.length === 0) {
+        showToast('No flagged weekly replenishment items to print.', 'info');
+        return;
+      }
+
+      const byVan = {};
+      items.forEach(r => {
+        if (!byVan[r.techId]) byVan[r.techId] = [];
+        byVan[r.techId].push(r);
+      });
+
+      const sectionsHtml = Object.entries(byVan).map(([tid, list]) => {
+        const tech = state.techs.find(t => t.id === tid);
+        const dropStore = tech?.dropoffStoreId ? getStoreById(tech.dropoffStoreId) : null;
+        const dropTxt = dropStore ? ` — Drop-off: ${escapeHtml(formatStoreLabel(dropStore))}` : '';
+        const rowsHtml = list.map(r => {
+          const p = PART_MAP[r.partNumber];
+          const qtyTxt = r.isPack ? '1 pack (3u)' : `${r.qtyNeeded}`;
+          return `
+            <tr style="border-bottom:1px solid #cbd5e1;">
+              <td style="padding:8px 6px;width:32px;text-align:center;font-size:18px;">&#9744;</td>
+              <td style="padding:8px 6px;font-family:monospace;font-weight:700;font-size:12px;white-space:nowrap;">${escapeHtml(r.partNumber)}</td>
+              <td style="padding:8px 6px;font-size:12px;">${escapeHtml(p?.description || '')}</td>
+              <td style="padding:8px 6px;font-weight:700;font-size:12px;text-align:right;white-space:nowrap;">${escapeHtml(qtyTxt)}</td>
+            </tr>
+          `;
+        }).join('');
+
+        return `
+          <div class="print-page-break" style="margin-bottom:22px;">
+            <div style="background:#f1f5f9;padding:8px 10px;border:1px solid #94a3b8;font-weight:800;font-size:13px;">
+              ${escapeHtml(getTechName(tid))}${dropTxt}
+            </div>
+            <table style="width:100%;border-collapse:collapse;border:1px solid #94a3b8;border-top:none;">
+              <thead>
+                <tr style="background:#f8fafc;border-bottom:1px solid #94a3b8;font-size:10px;text-transform:uppercase;letter-spacing:0.05em;">
+                  <th style="padding:6px;text-align:center;">Done</th>
+                  <th style="padding:6px;text-align:left;">Part #</th>
+                  <th style="padding:6px;text-align:left;">Description</th>
+                  <th style="padding:6px;text-align:right;">Qty</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        `;
+      }).join('');
+
+      area.innerHTML = `
+        <div style="font-family:Inter,Arial,sans-serif;padding:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:16px;">
+            <h1 style="font-size:18px;font-weight:800;margin:0;">Weekly Van Replenishment Pull Sheet</h1>
+            <span style="font-size:12px;color:#475569;">${dateStr}</span>
+          </div>
+          ${sectionsHtml}
+        </div>
+      `;
+      window.print();
+    }
+
+    function openPrintSpecialRequestsSheet() {
+      const items = state.replenishments.filter(r => r.isSpecialRequest && r.status === 'flagged');
+      const dateStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      const area = document.getElementById('printSheetArea');
+
+      if (items.length === 0) {
+        showToast('No open special requests to print.', 'info');
+        return;
+      }
+
+      const byVan = {};
+      items.forEach(r => {
+        if (!byVan[r.techId]) byVan[r.techId] = [];
+        byVan[r.techId].push(r);
+      });
+
+      const sectionsHtml = Object.entries(byVan).map(([tid, list]) => {
+        const rowsHtml = list.map(r => `
+          <tr style="border-bottom:1px solid #cbd5e1;">
+            <td style="padding:8px 6px;width:30px;text-align:center;font-size:18px;">&#9744;</td>
+            <td style="padding:8px 6px;font-family:monospace;font-weight:700;font-size:11px;white-space:nowrap;">${escapeHtml(r.partNumber)}</td>
+            <td style="padding:8px 6px;font-size:11px;">
+              ${escapeHtml(r.specialDesc || '')}
+              ${r.note ? `<div style="font-size:10px;color:#475569;margin-top:2px;">Note: ${escapeHtml(r.note)}</div>` : ''}
+            </td>
+            <td style="padding:8px 6px;font-weight:700;font-size:11px;text-align:center;white-space:nowrap;">${r.qtyNeeded}</td>
+            <td style="padding:8px 6px;font-size:11px;">${escapeHtml(r.storeName || '—')}</td>
+            <td style="padding:8px 6px;font-size:11px;white-space:nowrap;">${escapeHtml(r.ticketNumber || '—')}</td>
+            <td style="padding:8px 6px;font-size:10px;white-space:nowrap;color:#475569;">${formatDateTime(r.triggeredAt)}</td>
+          </tr>
+        `).join('');
+
+        return `
+          <div class="print-page-break" style="margin-bottom:22px;">
+            <div style="background:#f3e8ff;padding:8px 10px;border:1px solid #7e22ce;font-weight:800;font-size:13px;color:#3b0764;">
+              ${escapeHtml(getTechName(tid))}
+            </div>
+            <table style="width:100%;border-collapse:collapse;border:1px solid #94a3b8;border-top:none;">
+              <thead>
+                <tr style="background:#f8fafc;border-bottom:1px solid #94a3b8;font-size:10px;text-transform:uppercase;letter-spacing:0.04em;">
+                  <th style="padding:6px;text-align:center;">Done</th>
+                  <th style="padding:6px;text-align:left;">Part #</th>
+                  <th style="padding:6px;text-align:left;">Description / Notes</th>
+                  <th style="padding:6px;text-align:center;">Qty</th>
+                  <th style="padding:6px;text-align:left;">Store</th>
+                  <th style="padding:6px;text-align:left;">Ticket #</th>
+                  <th style="padding:6px;text-align:left;">Requested</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        `;
+      }).join('');
+
+      area.innerHTML = `
+        <div style="font-family:Inter,Arial,sans-serif;padding:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #581c87;padding-bottom:8px;margin-bottom:16px;">
+            <h1 style="font-size:18px;font-weight:800;margin:0;color:#3b0764;">Daily Special Requests Pull Sheet</h1>
+            <span style="font-size:12px;color:#475569;">${dateStr}</span>
+          </div>
+          ${sectionsHtml}
+        </div>
+      `;
+      window.print();
+    }
+
+    function exportCsvBackup() {
+      const headers = ['Date', 'Logged By', 'Source Van', 'Store', 'Ticket #', 'Part #', 'Qty', 'Status'];
+      const rows = state.usageLogs.map(l => [
+        formatDateTime(l.timestamp),
+        getTechName(l.loggedByTechId),
+        getTechName(l.sourceTechId),
+        l.storeName,
+        l.ticketNumber || '',
+        l.partNumber,
+        l.qty,
+        l.returned ? 'returned' : (l.repStatus || 'open'),
+      ]);
+      const csv = [headers, ...rows]
+        .map(row => row.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
+        .join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `fms_van_stock_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('CSV backup downloaded!');
+    }
+
+    // =========================================================================
+    // 6. MODALS
+    // =========================================================================
+    function populateLogStoreSelect(filter = '') {
+      const q = filter.trim().toLowerCase();
+      const regulars = state.stores.filter(s => !s.isInternal).sort((a, b) => a.name.localeCompare(b.name));
+      const internals = state.stores.filter(s => s.isInternal).sort((a, b) => a.name.localeCompare(b.name));
+
+      const matchFn = s => !q || formatStoreLabel(s).toLowerCase().includes(q);
+      const regMatches = regulars.filter(matchFn);
+      const intMatches = internals.filter(matchFn);
+
+      const sel = document.getElementById('logStoreSelect');
+      let html = '';
+      if (regMatches.length) {
+        html += `<optgroup label="Dunkin' Stores">` +
+          regMatches.map(s => `<option value="${s.id}">${escapeHtml(formatStoreLabel(s))}</option>`).join('') +
+          `</optgroup>`;
+      }
+      if (intMatches.length) {
+        html += `<optgroup label="Internal / Other">` +
+          intMatches.map(s => `<option value="${s.id}">${escapeHtml(formatStoreLabel(s))}</option>`).join('') +
+          `</optgroup>`;
+      }
+      sel.innerHTML = html || `<option value="" disabled>No matching stores</option>`;
+      if (sel.options.length > 0 && !sel.options[0].disabled) {
+        sel.selectedIndex = 0;
+      }
+    }
+
+    function openLogModal(partNumber, sourceTechId = null) {
+      const p = getPart(partNumber, state.activeTechId);
+      if (!p) return;
+      pendingLogPartNumber = partNumber;
+      const initialSourceId = sourceTechId || state.activeTechId;
+      document.getElementById('logModalPN').textContent = p.partNumber;
+      document.getElementById('logModalDesc').textContent = p.description;
+      document.getElementById('logQtyInput').value = 1;
+      document.getElementById('logTicketInput').value = '';
+      document.getElementById('logStoreSearchInput').value = '';
+      document.getElementById('logPackNotice').classList.toggle('hidden', p.unit !== 'pack3');
+
+      const srcSel = document.getElementById('logSourceTechSelect');
+      srcSel.innerHTML = state.techs.map(t => {
+        const qty = state.inventory[t.id]?.[partNumber] ?? 0;
+        return `<option value="${t.id}" ${t.id === initialSourceId ? 'selected' : ''}>${escapeHtml(t.name)} (${qty} in stock)</option>`;
+      }).join('');
+      const hintEl = document.getElementById('logBorrowHint');
+      if (state.techs.length <= 1) {
+        hintEl.textContent = 'Add another technician in Admin / Office → Manage to borrow from another van.';
+        hintEl.classList.remove('hidden', 'text-dd-magenta');
+        hintEl.classList.add('text-slate-500');
+      } else {
+        hintEl.textContent = 'Borrowing from another van — owner will receive an automatic alert.';
+        hintEl.classList.remove('text-slate-500');
+        hintEl.classList.add('text-dd-magenta');
+        hintEl.classList.toggle('hidden', initialSourceId === state.activeTechId);
+      }
+      populateLogStoreSelect('');
+      document.getElementById('logModalBackdrop').classList.remove('hidden');
+    }
+
+    function closeLogModal() {
+      document.getElementById('logModalBackdrop').classList.add('hidden');
+      pendingLogPartNumber = null;
+    }
+
+    function openSpecialReqModal() {
+      const sel = document.getElementById('specStoreSelect');
+      const storesSorted = state.stores.slice().sort((a, b) => {
+        if (a.isInternal !== b.isInternal) return a.isInternal ? 1 : -1;
+        return a.name.localeCompare(b.name);
+      });
+      sel.innerHTML = `<option value="">No store</option>` +
+        storesSorted.map(s => `<option value="${s.id}">${escapeHtml(formatStoreLabel(s))}</option>`).join('');
+      document.getElementById('specPartNumInput').value = '';
+      document.getElementById('specQtyInput').value = 1;
+      document.getElementById('specDescInput').value = '';
+      document.getElementById('specTicketInput').value = '';
+      document.getElementById('specNoteInput').value = '';
+      document.getElementById('specialReqModalBackdrop').classList.remove('hidden');
+    }
+
+    function closeSpecialReqModal() {
+      document.getElementById('specialReqModalBackdrop').classList.add('hidden');
+    }
+
+    function setAddPartMode(mode) {
+      document.querySelectorAll('.add-part-mode-btn').forEach(btn => {
+        const active = btn.dataset.addMode === mode;
+        btn.className = `add-part-mode-btn px-2 py-2 rounded-lg text-xs font-bold transition ${
+          active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+        }`;
+      });
+      document.getElementById('addExistingPartForm').classList.toggle('hidden', mode !== 'existing');
+      document.getElementById('addNewPartForm').classList.toggle('hidden', mode !== 'new');
+    }
+
+    function populateAddExistingPartSelect(filter = '') {
+      const inv = state.inventory[state.activeTechId] || {};
+      const techParts = getTechParts(state.activeTechId);
+      const matches = techParts.filter(p => matchesPartSearch(p, filter));
+      const sel = document.getElementById('addExistingPartSelect');
+      sel.innerHTML = matches.length
+        ? matches.map(p => {
+            const onHand = inv[p.partNumber] ?? 0;
+            return `<option value="${escapeHtml(p.partNumber)}">${escapeHtml(p.partNumber)} — ${escapeHtml(p.description)} (${onHand}/${p.par})</option>`;
+          }).join('')
+        : `<option value="" disabled>No matching parts</option>`;
+      if (sel.options.length > 0 && !sel.options[0].disabled) {
+        sel.selectedIndex = 0;
+      }
+    }
+
+    function openAddPartModal() {
+      setAddPartMode('existing');
+      document.getElementById('addExistingSearchInput').value = '';
+      document.getElementById('addExistingQtyInput').value = 1;
+      populateAddExistingPartSelect('');
+
+      // Populate category dropdown for New Listing
+      const catSel = document.getElementById('newPartCatSelect');
+      const techCats = getTechParts(state.activeTechId).map(p => p.category);
+      const allCats = Array.from(new Set([...CATEGORIES.filter(c => c !== 'ALL'), ...techCats, 'CUSTOM / OTHER']));
+      catSel.innerHTML = allCats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('') +
+        `<option value="__NEW__">+ Create New Category...</option>`;
+      document.getElementById('newPartCustomCatWrap').classList.add('hidden');
+      document.getElementById('newPartCustomCatInput').value = '';
+      document.getElementById('newPartCustomCatInput').required = false;
+      document.getElementById('newPartNumInput').value = '';
+      document.getElementById('newPartDescInput').value = '';
+      document.getElementById('newPartParInput').value = 1;
+      document.getElementById('newPartQtyInput').value = 1;
+      document.getElementById('addPartModalBackdrop').classList.remove('hidden');
+    }
+
+    function closeAddPartModal() {
+      document.getElementById('addPartModalBackdrop').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 7. EVENT LISTENERS
+    // =========================================================================
+    function attachListeners() {
+      // View switcher
+      document.querySelectorAll('.view-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeView = btn.dataset.view;
+          saveState();
+          renderAll();
+        });
+      });
+
+      document.getElementById('headerTechSelect').addEventListener('change', e => {
+        state.activeTechId = e.target.value;
+        saveState();
+        renderAll();
+      });
+
+      document.querySelectorAll('.subtab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.techSubTab = btn.dataset.subtab;
+          saveState();
+          renderTechView();
+        });
+      });
+
+      document.querySelectorAll('.office-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.officeSubTab = btn.dataset.officeTab;
+          saveState();
+          renderOfficeView();
+        });
+      });
+
+      // Parts filters
+      document.getElementById('partSearchInput').addEventListener('input', renderPartsList);
+      document.getElementById('lowStockOnlyToggle').addEventListener('change', renderPartsList);
+      document.getElementById('categoryFilterBar').addEventListener('click', e => {
+        const btn = e.target.closest('[data-cat]');
+        if (!btn) return;
+        activeCategory = btn.dataset.cat;
+        renderPartsList();
+      });
+
+      // Parts actions
+      document.getElementById('partsListContainer').addEventListener('click', e => {
+        const logBtn = e.target.closest('[data-log-part]');
+        if (logBtn) {
+          openLogModal(logBtn.dataset.logPart);
+          return;
+        }
+        const borrowBtn = e.target.closest('[data-borrow-part]');
+        if (borrowBtn) {
+          openLogModal(borrowBtn.dataset.borrowPart, borrowBtn.dataset.borrowFrom);
+          return;
+        }
+        const resetBtn = e.target.closest('[data-reset-par]');
+        if (resetBtn) {
+          const pn = resetBtn.dataset.resetPar;
+          const p = getPart(pn, state.activeTechId);
+          if (!p) return;
+          state.inventory[state.activeTechId][pn] = p.par;
+          saveState();
+          renderPartsList();
+          showToast(`${pn} reset to par (${p.par})`);
+        }
+      });
+
+      // Add Part to Van modal (under Check-In tab)
+      document.getElementById('openAddPartModalBtn').addEventListener('click', openAddPartModal);
+      document.getElementById('closeAddPartModalBtn').addEventListener('click', closeAddPartModal);
+      document.getElementById('cancelAddPartBtn1').addEventListener('click', closeAddPartModal);
+      document.getElementById('cancelAddPartBtn2').addEventListener('click', closeAddPartModal);
+      document.querySelectorAll('.add-part-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => setAddPartMode(btn.dataset.addMode));
+      });
+      document.getElementById('addExistingSearchInput').addEventListener('input', e => {
+        populateAddExistingPartSelect(e.target.value);
+      });
+      document.getElementById('newPartCatSelect').addEventListener('change', e => {
+        const isNew = e.target.value === '__NEW__';
+        document.getElementById('newPartCustomCatWrap').classList.toggle('hidden', !isNew);
+        const input = document.getElementById('newPartCustomCatInput');
+        input.required = isNew;
+        if (isNew) input.focus();
+      });
+      document.getElementById('addExistingPartForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const pn = document.getElementById('addExistingPartSelect').value;
+        const qty = Math.max(1, parseInt(document.getElementById('addExistingQtyInput').value, 10) || 1);
+        if (!pn) return;
+        const p = getPart(pn, state.activeTechId);
+        const prev = state.inventory[state.activeTechId]?.[pn] ?? 0;
+        state.inventory[state.activeTechId][pn] = prev + qty;
+        closeAddPartModal();
+        saveState();
+        renderAll();
+        showToast(`Added +${qty} ${pn} (now ${prev + qty}/${p?.par ?? '?'})`);
+      });
+      document.getElementById('addNewPartForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const pn = document.getElementById('newPartNumInput').value.trim().toUpperCase();
+        const desc = document.getElementById('newPartDescInput').value.trim();
+        let category = document.getElementById('newPartCatSelect').value;
+        if (category === '__NEW__') {
+          category = document.getElementById('newPartCustomCatInput').value.trim().toUpperCase();
+          if (!category) {
+            showToast('Please enter a name for the new category.', 'error');
+            return;
+          }
+        }
+        const par = Math.max(1, parseInt(document.getElementById('newPartParInput').value, 10) || 1);
+        const qty = Math.max(0, parseInt(document.getElementById('newPartQtyInput').value, 10) || 0);
+        if (!pn || !desc) return;
+
+        // Avoid duplicating an existing part number already on this tech's van
+        const already = getTechParts(state.activeTechId).some(p => p.partNumber === pn);
+        if (already) {
+          showToast(`${pn} already exists on your van — use "Existing Part" to add stock.`, 'error');
+          return;
+        }
+
+        state.customParts.push({
+          techId: state.activeTechId,
+          category,
+          partNumber: pn,
+          description: desc,
+          par,
+          unit: 'each',
+          packSize: 1,
+          isCustom: true,
+        });
+        state.inventory[state.activeTechId][pn] = qty;
+        closeAddPartModal();
+        saveState();
+        renderAll();
+        showToast(`Created ${pn} (${qty}/${par}) on your van!`);
+      });
+
+      // Dismiss borrow notifications
+      document.getElementById('techNotifBanners').addEventListener('click', e => {
+        const btn = e.target.closest('[data-dismiss-notif]');
+        if (!btn) return;
+        const notif = state.notifications.find(n => n.id === btn.dataset.dismissNotif);
+        if (notif) notif.read = true;
+        saveState();
+        renderAll();
+      });
+
+      // Log modal
+      document.getElementById('closeLogModalBtn').addEventListener('click', closeLogModal);
+      document.getElementById('cancelLogModalBtn').addEventListener('click', closeLogModal);
+      document.getElementById('logStoreSearchInput').addEventListener('input', e => populateLogStoreSelect(e.target.value));
+      document.getElementById('logSourceTechSelect').addEventListener('change', e => {
+        const hintEl = document.getElementById('logBorrowHint');
+        if (state.techs.length > 1) {
+          hintEl.textContent = 'Borrowing from another van — owner will receive an automatic alert.';
+          hintEl.classList.remove('text-slate-500');
+          hintEl.classList.add('text-dd-magenta');
+          hintEl.classList.toggle('hidden', e.target.value === state.activeTechId);
+        }
+      });
+      document.getElementById('activityNextPageBtn').addEventListener('click', () => {
+        activityPage++;
+        renderActivityList();
+      });
+
+      // Activity Return to Stock
+      document.getElementById('activityListContainer').addEventListener('click', e => {
+        const btn = e.target.closest('[data-return-log]');
+        if (!btn) return;
+        const logId = btn.dataset.returnLog;
+        const log = state.usageLogs.find(l => l.id === logId);
+        if (!log || log.returned) return;
+        if (log.repStatus === 'out_of_stock' || log.repStatus === 'replenished' || log.repStatus === 'checked_in') {
+          showToast('Locked — office has already processed this part.', 'error');
+          return;
+        }
+
+        const p = PART_MAP[log.partNumber];
+        const prev = state.inventory[log.sourceTechId]?.[log.partNumber] ?? 0;
+        if (p && p.unit !== 'pack3') {
+          state.inventory[log.sourceTechId][log.partNumber] = Math.min(p.par, prev + log.qty);
+        } else {
+          state.inventory[log.sourceTechId][log.partNumber] = prev + log.qty;
+        }
+
+        log.returned = true;
+
+        // Clean up or reduce open flagged replenishment entry
+        const openRep = state.replenishments.find(
+          r => !r.isSpecialRequest && r.techId === log.sourceTechId && r.partNumber === log.partNumber && r.status === 'flagged'
+        );
+        if (openRep && p) {
+          const newOnHand = state.inventory[log.sourceTechId][log.partNumber];
+          if (p.unit === 'pack3') {
+            if (newOnHand > 1) {
+              state.replenishments = state.replenishments.filter(r => r.id !== openRep.id);
+            }
+          } else {
+            const newDeficit = p.par - newOnHand;
+            if (newDeficit <= 0) {
+              state.replenishments = state.replenishments.filter(r => r.id !== openRep.id);
+            } else {
+              openRep.qtyNeeded = newDeficit;
+            }
+          }
+        }
+
+        saveState();
+        renderAll();
+        showToast('Returned to van stock.');
+      });
+
+      // Personal Supply House list
+      document.getElementById('supplyAddForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const partText = document.getElementById('supplyPartInput').value.trim();
+        if (!partText) return;
+        const qty = Math.max(1, parseInt(document.getElementById('supplyQtyInput').value, 10) || 1);
+        const note = document.getElementById('supplyNoteInput').value.trim();
+        if (!state.supplyHouse[state.activeTechId]) state.supplyHouse[state.activeTechId] = [];
+        state.supplyHouse[state.activeTechId].unshift({
+          id: uid('sup'),
+          partText,
+          qty,
+          note,
+          timestamp: Date.now(),
+        });
+        document.getElementById('supplyPartInput').value = '';
+        document.getElementById('supplyQtyInput').value = 1;
+        document.getElementById('supplyNoteInput').value = '';
+        saveState();
+        renderSupplyList();
+        showToast('Added to Supply House list.');
+      });
+
+      document.getElementById('supplyListContainer').addEventListener('click', e => {
+        const btn = e.target.closest('[data-del-supply]');
+        if (!btn) return;
+        state.supplyHouse[state.activeTechId] = (state.supplyHouse[state.activeTechId] || []).filter(i => i.id !== btn.dataset.delSupply);
+        saveState();
+        renderSupplyList();
+      });
+
+      // Karen's view interactions (stat quick-jumps, tech filter, split-qty move)
+      document.querySelectorAll('.karen-stat-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.karenJump;
+          karenStatusFilter = karenStatusFilter === target ? 'ALL' : target;
+          renderKarenView();
+        });
+      });
+
+      document.getElementById('karenTechFilterBar').addEventListener('click', e => {
+        const btn = e.target.closest('[data-karen-tech]');
+        if (!btn) return;
+        karenTechFilter = btn.dataset.karenTech;
+        renderKarenView();
+      });
+
+      function handleKarenMove(e) {
+        const btn = e.target.closest('[data-karen-move]');
+        if (!btn) return;
+        const repId = btn.dataset.repId;
+        const targetStatus = btn.dataset.karenMove;
+        const rep = state.replenishments.find(r => r.id === repId);
+        if (!rep) return;
+
+        const splitSel = document.querySelector(`[data-split-qty="${repId}"]`);
+        const moveQty = splitSel ? Math.min(rep.qtyNeeded, Math.max(1, parseInt(splitSel.value, 10) || rep.qtyNeeded)) : rep.qtyNeeded;
+
+        if (!rep.isPack && moveQty < rep.qtyNeeded) {
+          // Split item into two cards
+          rep.qtyNeeded -= moveQty;
+          const splitCopy = {
+            ...rep,
+            id: uid('rep'),
+            qtyNeeded: moveQty,
+            status: targetStatus,
+          };
+          state.replenishments.unshift(splitCopy);
+          syncUsageLogsFromReplenishment(splitCopy);
+          showToast(`Split ${moveQty} to ${targetStatus.replace(/_/g, ' ')}.`);
+        } else {
+          rep.status = targetStatus;
+          syncUsageLogsFromReplenishment(rep);
+          showToast(`Moved to ${targetStatus.replace(/_/g, ' ')}.`);
+        }
+
+        saveState();
+        renderAll();
+      }
+
+      document.getElementById('officeTabWeekly').addEventListener('click', handleKarenMove);
+      document.getElementById('officeTabSpecial').addEventListener('click', handleKarenMove);
+
+      document.getElementById('karenShowAllStatusBtn').addEventListener('click', () => {
+        karenStatusFilter = 'ALL';
+        renderKarenView();
+      });
+
+      document.getElementById('bulkReplenishBtn').addEventListener('click', () => {
+        state.replenishments.forEach(r => {
+          const tech = state.techs.find(t => t.id === r.techId);
+          const isWeekly = !r.isSpecialRequest && (!tech || tech.needsShopReplenishment !== false);
+          if (isWeekly && r.status === 'flagged' && (karenTechFilter === 'ALL' || r.techId === karenTechFilter)) {
+            r.status = 'replenished';
+            syncUsageLogsFromReplenishment(r);
+          }
+        });
+        saveState();
+        renderAll();
+        showToast('Flagged weekly items moved to Replenished');
+      });
+
+      document.getElementById('bulkOOSBtn').addEventListener('click', () => {
+        state.replenishments.forEach(r => {
+          const tech = state.techs.find(t => t.id === r.techId);
+          const isWeekly = !r.isSpecialRequest && (!tech || tech.needsShopReplenishment !== false);
+          if (isWeekly && r.status === 'flagged' && (karenTechFilter === 'ALL' || r.techId === karenTechFilter)) {
+            r.status = 'out_of_stock';
+            syncUsageLogsFromReplenishment(r);
+          }
+        });
+        saveState();
+        renderAll();
+        showToast('Flagged weekly items moved to Out of Stock', 'info');
+      });
+
+      document.getElementById('copyWeeklySummaryBtn').addEventListener('click', () => {
+        copyTextToClipboard(generateWeeklySummaryText());
+      });
+      document.getElementById('printWeeklyPullSheetBtn').addEventListener('click', openPrintWeeklyPullSheet);
+      document.getElementById('printSpecialRequestsBtn').addEventListener('click', openPrintSpecialRequestsSheet);
+
+      // Dispatch Quick Lookup
+      document.getElementById('dispatchTechSelect').addEventListener('change', renderDispatchLookupView);
+      document.getElementById('dispatchPartSearchInput').addEventListener('input', renderDispatchLookupView);
+
+      // Manage forms & tech replenishment toggles
+      document.getElementById('newTechNeedsShopRep').addEventListener('change', e => {
+        document.getElementById('newTechDropoffSelect').disabled = !e.target.checked;
+      });
+      document.getElementById('manageTechsList').addEventListener('change', e => {
+        const cb = e.target.closest('[data-toggle-tech-shop]');
+        if (cb) {
+          const tech = state.techs.find(t => t.id === cb.dataset.toggleTechShop);
+          if (tech) tech.needsShopReplenishment = cb.checked;
+          saveState();
+          renderAll();
+          return;
+        }
+        const sel = e.target.closest('[data-tech-dropoff]');
+        if (sel) {
+          const tech = state.techs.find(t => t.id === sel.dataset.techDropoff);
+          if (tech) tech.dropoffStoreId = sel.value;
+          saveState();
+          renderAll();
+        }
+      });
+
+      document.getElementById('manageTechsList').addEventListener('click', e => {
+        const btn = e.target.closest('[data-del-tech]');
+        if (!btn) return;
+        const tid = btn.dataset.delTech;
+        if (state.techs.length <= 1) return;
+        openConfirmModal('Remove Technician?', `Remove ${getTechName(tid)} from the roster?`, () => {
+          state.techs = state.techs.filter(t => t.id !== tid);
+          if (state.activeTechId === tid) state.activeTechId = state.techs[0].id;
+          saveState();
+          renderAll();
+          showToast('Technician removed.');
+        });
+      });
+
+      document.getElementById('addTechForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const name = document.getElementById('newTechNameInput').value.trim();
+        if (!name) return;
+        const newId = uid('tech');
+        const needsShopReplenishment = document.getElementById('newTechNeedsShopRep').checked;
+        const dropoffStoreId = needsShopReplenishment ? document.getElementById('newTechDropoffSelect').value : '';
+        state.techs.push({ id: newId, name, needsShopReplenishment, dropoffStoreId });
+        state.inventory[newId] = buildFullParInventory();
+        state.supplyHouse[newId] = [];
+        document.getElementById('newTechNameInput').value = '';
+        document.getElementById('newTechNeedsShopRep').checked = true;
+        document.getElementById('newTechDropoffSelect').disabled = false;
+        document.getElementById('newTechDropoffSelect').value = '';
+        saveState();
+        renderAll();
+        showToast(`Added ${name} with full par stock!`);
+      });
+
+      document.getElementById('addStoreForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const name = document.getElementById('newStoreNameInput').value.trim();
+        if (!name) return;
+        const pc = document.getElementById('newStorePcInput').value.trim();
+        const isInternal = document.getElementById('newStoreInternalInput').checked;
+        state.stores.push({ id: uid('store'), name, pc, isInternal });
+        document.getElementById('newStoreNameInput').value = '';
+        document.getElementById('newStorePcInput').value = '';
+        document.getElementById('newStoreInternalInput').checked = false;
+        saveState();
+        renderManageView();
+        showToast(`Added store: ${name}`);
+      });
+
+      document.getElementById('manageStoreFilterInput').addEventListener('input', renderManageView);
+      document.getElementById('manageStoresList').addEventListener('click', e => {
+        const btn = e.target.closest('[data-del-store]');
+        if (!btn) return;
+        state.stores = state.stores.filter(s => s.id !== btn.dataset.delStore);
+        saveState();
+        renderManageView();
+        showToast('Store removed.', 'info');
+      });
+
+      document.getElementById('exportCsvBtn').addEventListener('click', exportCsvBackup);
+      document.getElementById('resetDataBtn').addEventListener('click', () => {
+        openConfirmModal('Reset Prototype Data?', 'This will clear all logged usage, replenishment queues, and custom techs/stores back to default.', () => {
+          localStorage.removeItem(STORAGE_KEY);
+          state = createInitialState();
+          saveState();
+          renderAll();
+          showToast('Prototype reset to defaults.');
+        });
+      });
+
+      // Confirm modal
+      document.getElementById('confirmCancelBtn').addEventListener('click', closeConfirmModal);
+      document.getElementById('confirmOkBtn').addEventListener('click', () => {
+        if (confirmCallback) confirmCallback();
+        closeConfirmModal();
+      });
+    }
+
+    // Boot
+    window.addEventListener('DOMContentLoaded', () => {
+      state = loadState();
+      attachListeners();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
